@@ -1,0 +1,16 @@
+{
+  "title": "4. 系统大管家：systemd 与 systemctl",
+  "description": "深入理解 systemd 进程树、Unit 类型、依赖图谱、服务生命周期管理、自定义 Unit 编写与线上排障。",
+  "details": {
+    "steps": [
+      {
+        "title": "systemd 单元状态与依赖图谱",
+        "text": "step1.md"
+      },
+      {
+        "title": "服务生命周期控制、Unit 文件编写与排障",
+        "text": "step2.md"
+      }
+    ]
+  }
+}

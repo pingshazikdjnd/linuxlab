@@ -1,0 +1,32 @@
+{
+  "title": "4. 大海捞针：查找与搜索",
+  "description": "掌握 find 目录树遍历与 grep 正则文本检索，深入理解 VFS 遍历开销与管道过滤实战。",
+  "details": {
+    "setup": "rm -rf /root/lab_search; mkdir -p /root/lab_search/logs /root/lab_search/conf /root/lab_search/tmp; printf '2026-12-17 10:00:01 INFO  api started port=8080\\n2026-12-17 10:01:12 WARN  slow sql cost=450ms\\n2026-12-17 10:01:45 ERROR db timeout host=10.0.0.5\\n2026-12-17 10:02:05 error redis connection refused\\n2026-12-17 10:02:30 INFO  healthcheck ok\\n' > /root/lab_search/logs/app.log; printf '2026-12-17 10:03:00 ERROR worker OOM killed\\n' > /root/lab_search/logs/worker.log; printf 'port=8080\\nmode=prod\\n' > /root/lab_search/conf/app.conf; dd if=/dev/zero of=/root/lab_search/tmp/big_dump.tmp bs=1024 count=20 2>/dev/null; printf 'junk\\n' > /root/lab_search/tmp/old.tmp",
+    "steps": [
+      {
+        "title": "实时遍历目录树：find 与批量动作",
+        "text": "step1.md",
+        "check": {
+          "description": "使用 find 按名称与大小检索文件，并通过 -exec 清理 /root/lab_search/tmp 下的 .tmp 文件",
+          "commandPatterns": [
+            "(?:^|[;&|\\s])find\\s+"
+          ],
+          "shell": "[ ! -e /root/lab_search/tmp/big_dump.tmp ] && [ ! -e /root/lab_search/tmp/old.tmp ] && [ -f /root/lab_search/logs/app.log ]",
+          "hint": "请先练习 find 查找命令，并执行 find /root/lab_search/tmp -type f -name \"*.tmp\" -exec rm -f {} + 清理全部临时文件。"
+        }
+      },
+      {
+        "title": "高速正则文本过滤：grep 实战",
+        "text": "step2.md",
+        "check": {
+          "description": "使用 grep 完成忽略大小写、扩展正则与递归目录日志检索",
+          "commandPatterns": [
+            "(?:^|[;&|\\s])grep\\s+"
+          ],
+          "hint": "请在右侧终端执行本步的 grep 检索命令（如 grep -rnE \"WARN|ERROR\" /root/lab_search/logs）。"
+        }
+      }
+    ]
+  }
+}

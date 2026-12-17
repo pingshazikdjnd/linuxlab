@@ -1,0 +1,368 @@
+import { courseRepository } from '../../core/course/repository'
+import {
+  DIFFICULTY_LABEL,
+  MODE_META,
+  type CourseDifficulty,
+  type CourseGroup,
+  type ScenarioMode,
+  type ScenarioSummary,
+} from '../../core/course/types'
+import type { HashRouter } from '../../core/router'
+import type { AppStorage } from '../../core/storage'
+import { escapeHtml } from '../../utils/html'
+import type { CheatSheetDrawer } from '../components/cheatSheetDrawer'
+import { showToast } from '../components/toast'
+
+type ModeFilter = 'all' | 'interactive' | ScenarioMode
+type DifficultyFilter = 'all' | CourseDifficulty
+
+export class HomeView {
+  private root: HTMLElement
+  private courses: CourseGroup[] = []
+  private query = ''
+  private modeFilter: ModeFilter = 'all'
+  private diffFilter: DifficultyFilter = 'all'
+  private unsubStorage: (() => void) | null = null
+  private mounted = false
+
+  constructor(
+    private router: HashRouter,
+    private storage: AppStorage,
+    private drawer: CheatSheetDrawer,
+  ) {
+    this.root = document.createElement('section')
+    this.root.className = 'home-view'
+    this.bindEvents()
+  }
+
+  private bindEvents(): void {
+    this.root.addEventListener('click', (e) => {
+      const target = e.target as HTMLElement
+
+      const scenarioLink = target.closest<HTMLElement>('[data-open-scenario]')
+      if (scenarioLink) {
+        const courseId = scenarioLink.dataset.courseId
+        const scenarioId = scenarioLink.dataset.openScenario
+        const stepStr = scenarioLink.dataset.stepIndex
+        if (courseId && scenarioId) {
+          const stepIndex = stepStr ? Number.parseInt(stepStr, 10) : undefined
+          this.router.navigate({ view: 'scenario', courseId, scenarioId, stepIndex })
+        }
+        return
+      }
+
+      const courseCard = target.closest<HTMLElement>('[data-open-course]')
+      if (courseCard) {
+        const courseId = courseCard.dataset.openCourse
+        if (courseId) this.router.navigate({ view: 'course', courseId })
+        return
+      }
+
+      const modeBtn = target.closest<HTMLElement>('[data-mode-filter]')
+      if (modeBtn) {
+        this.modeFilter = (modeBtn.dataset.modeFilter as ModeFilter) || 'all'
+        this.renderDynamicArea()
+        return
+      }
+
+      const diffBtn = target.closest<HTMLElement>('[data-diff-filter]')
+      if (diffBtn) {
+        this.diffFilter = (diffBtn.dataset.diffFilter as DifficultyFilter) || 'all'
+        this.renderDynamicArea()
+        return
+      }
+
+      const actionBtn = target.closest<HTMLElement>('[data-action]')
+      if (!actionBtn) return
+      const action = actionBtn.dataset.action
+      if (action === 'open-sandbox') {
+        this.router.navigate({ view: 'sandbox' })
+      } else if (action === 'open-cheatsheet') {
+        this.drawer.open()
+      } else if (action === 'reset-progress') {
+        if (window.confirm('确定要清空所有学习完成记录吗？（终端偏好设置会保留）')) {
+          this.storage.resetProgress()
+          showToast('学习进度已重置', 'info')
+          this.render()
+        }
+      }
+    })
+
+    this.root.addEventListener('input', (e) => {
+      const target = e.target as HTMLElement
+      if (target.id === 'home-search-input') {
+        this.query = (target as HTMLInputElement).value.trim()
+        this.renderDynamicArea()
+      }
+    })
+  }
+
+  async mount(container: HTMLElement): Promise<void> {
+    container.innerHTML = ''
+    container.appendChild(this.root)
+    this.mounted = true
+
+    if (this.courses.length === 0) {
+      this.root.innerHTML = `<div class="page-loading">正在加载课程目录…</div>`
+      try {
+        const loaded = await courseRepository.getCourses()
+        if (!this.mounted) return
+        this.courses = loaded
+      } catch (err) {
+        if (!this.mounted) return
+        const msg = err instanceof Error ? err.message : String(err)
+        this.root.innerHTML = `<div class="error-panel">课程目录加载失败：${escapeHtml(msg)}。请确认通过 <code>pnpm run dev</code> 启动本地服务。</div>`
+        return
+      }
+    }
+
+    if (!this.mounted) return
+    this.unsubStorage?.()
+    this.unsubStorage = this.storage.subscribe(() => {
+      if (this.mounted && this.root.isConnected) this.renderDynamicArea()
+    })
+
+    this.render()
+  }
+
+  unmount(): void {
+    this.mounted = false
+    this.unsubStorage?.()
+    this.unsubStorage = null
+  }
+
+  private matchesMode(mode: ScenarioMode): boolean {
+    if (this.modeFilter === 'all') return true
+    if (this.modeFilter === 'interactive') return mode === 'hands-on' || mode === 'partial'
+    return mode === this.modeFilter
+  }
+
+  private render(): void {
+    const allScenarios = this.courses.flatMap((c) => c.scenarios)
+    const totalCount = allScenarios.length
+    const interactiveCount = allScenarios.filter((s) => s.mode !== 'reading').length
+    const completedSet = new Set(this.storage.getState().completedScenarios)
+    const completedCount = allScenarios.filter((s) => completedSet.has(s.id)).length
+    const pct = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0
+
+    const last = this.storage.getLastVisited()
+    let continueBlock = ''
+    if (last) {
+      const course = this.courses.find((c) => c.id === last.courseId)
+      const scenario = course?.scenarios.find((s) => s.id === last.scenarioId)
+      if (course && scenario) {
+        continueBlock = `
+          <button type="button" class="btn-primary" data-open-scenario="${escapeHtml(scenario.id)}" data-course-id="${escapeHtml(course.id)}" data-step-index="${last.stepIndex}">
+            ▶ 继续学习：${escapeHtml(scenario.title)}
+          </button>
+        `
+      }
+    }
+
+    if (!continueBlock && this.courses[0]?.scenarios[0]) {
+      const firstCourse = this.courses[0]
+      const firstScenario = firstCourse.scenarios[0]
+      continueBlock = `
+        <button type="button" class="btn-primary" data-open-scenario="${escapeHtml(firstScenario.id)}" data-course-id="${escapeHtml(firstCourse.id)}">
+          ▶ 从第 1 关开始实战
+        </button>
+      `
+    }
+
+    this.root.innerHTML = `
+      <div class="home-container">
+        <section class="hero-card">
+          <div class="hero-main">
+            <div class="hero-kicker">本地纯离线 · x86 WebAssembly 真机 Linux · 0.6s 快照秒开</div>
+            <h1>Linux 命令行系统实战工作台</h1>
+            <p class="hero-desc">
+              边看深入原理解析、边在真实 Linux 虚拟机动手演练并一键验收结果。涵盖核心基础、文本三剑客、故障排查、Git 与容器网络共 <strong>${totalCount}</strong> 个实战关卡（其中 <strong>${interactiveCount}</strong> 关支持浏览器真机实操）。
+            </p>
+            <div class="hero-actions">
+              ${continueBlock}
+              <button type="button" class="btn-secondary" data-action="open-sandbox">&gt;_ 打开自由沙盒终端</button>
+              <button type="button" class="btn-ghost" data-action="open-cheatsheet">命令速查 &amp; BusyBox 对照</button>
+            </div>
+          </div>
+          <div class="hero-stats">
+            <div class="stat-box">
+              <div class="stat-label">总体进度</div>
+              <div class="stat-value">${completedCount} <span>/ ${totalCount} 关</span></div>
+              <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
+              <div class="stat-foot">
+                <span>完成率 ${pct}%</span>
+                ${completedCount > 0 ? `<button type="button" class="link-btn muted" data-action="reset-progress">重置进度</button>` : ''}
+              </div>
+            </div>
+            <details class="path-accordion">
+              <summary>推荐学习路线（零基础 → 运维排障）</summary>
+              <ol class="path-steps">
+                <li><strong>核心主线</strong>：先完成「Linux 核心基础实战」前 6 关（目录、文件、权限、find、链接、打包）</li>
+                <li><strong>文本利器</strong>：掌握 sort / uniq / wc / cut / diff，再进「文件查看与 sed/grep」和 awk 专题</li>
+                <li><strong>系统进阶</strong>：练习进程调度、环境变量、别名、xargs 与隐藏属性，再挑战故障排查模块</li>
+                <li><strong>拓展体系</strong>：Git 版本控制与 Kubernetes/网络模块以原理 + 生产命令对照为主，配合本机实践</li>
+              </ol>
+            </details>
+          </div>
+        </section>
+
+        <section class="filter-bar">
+          <div class="search-wrap">
+            <span class="search-icon">⌕</span>
+            <input
+              type="search"
+              id="home-search-input"
+              class="search-input"
+              value="${escapeHtml(this.query)}"
+              placeholder="搜索命令、主题或关卡（如 awk、tar、权限、磁盘、git、grep）…"
+            />
+          </div>
+          <div class="filter-groups">
+            <div class="pill-group" id="mode-filter-group"></div>
+            <div class="pill-group" id="diff-filter-group"></div>
+          </div>
+        </section>
+
+        <div id="home-dynamic-area"></div>
+      </div>
+    `
+
+    this.renderDynamicArea()
+  }
+
+  private renderDynamicArea(): void {
+    const modeGroup = this.root.querySelector('#mode-filter-group')
+    const diffGroup = this.root.querySelector('#diff-filter-group')
+    const dynamicEl = this.root.querySelector('#home-dynamic-area')
+    if (!modeGroup || !diffGroup || !dynamicEl) return
+
+    const modeOptions: Array<{ id: ModeFilter; label: string }> = [
+      { id: 'all', label: '全部模式' },
+      { id: 'interactive', label: '可实操优先' },
+      { id: 'hands-on', label: '完全可实操' },
+      { id: 'partial', label: '适配实操' },
+      { id: 'reading', label: '深度阅读' },
+    ]
+    modeGroup.innerHTML = modeOptions
+      .map(
+        (m) =>
+          `<button type="button" class="pill-btn ${this.modeFilter === m.id ? 'active' : ''}" data-mode-filter="${m.id}">${m.label}</button>`,
+      )
+      .join('')
+
+    const diffOptions: Array<{ id: DifficultyFilter; label: string }> = [
+      { id: 'all', label: '全部难度' },
+      { id: 'Beginner', label: '入门' },
+      { id: 'Intermediate', label: '进阶' },
+      { id: 'Advanced', label: '实战' },
+    ]
+    diffGroup.innerHTML = diffOptions
+      .map(
+        (d) =>
+          `<button type="button" class="pill-btn ${this.diffFilter === d.id ? 'active' : ''}" data-diff-filter="${d.id}">${d.label}</button>`,
+      )
+      .join('')
+
+    const q = this.query.toLowerCase()
+    const completedSet = new Set(this.storage.getState().completedScenarios)
+
+    // 搜索关键词激活时，优先直接展示匹配的关卡列表，点击直达工作台
+    if (q) {
+      const hits: Array<{ course: CourseGroup; scenario: ScenarioSummary }> = []
+      for (const course of this.courses) {
+        if (this.diffFilter !== 'all' && course.difficulty !== this.diffFilter) continue
+        for (const scenario of course.scenarios) {
+          if (!this.matchesMode(scenario.mode)) continue
+          const haystack = `${course.title} ${scenario.id} ${scenario.title} ${scenario.description} ${(scenario.tags ?? []).join(' ')}`.toLowerCase()
+          if (haystack.includes(q)) {
+            hits.push({ course, scenario })
+          }
+        }
+      }
+
+      if (hits.length === 0) {
+        dynamicEl.innerHTML = `<div class="empty-state">未找到包含「${escapeHtml(this.query)}」的关卡，可尝试清除筛选或按 <kbd>Ctrl+K</kbd> 检索命令手册。</div>`
+        return
+      }
+
+      dynamicEl.innerHTML = `
+        <div class="search-results-header">找到 <strong>${hits.length}</strong> 个匹配关卡</div>
+        <div class="scenario-search-list">
+          ${hits
+            .map(({ course, scenario }) => {
+              const done = completedSet.has(scenario.id)
+              const modeInfo = MODE_META[scenario.mode]
+              return `
+                <article class="scenario-row ${done ? 'is-done' : ''}" data-open-scenario="${escapeHtml(scenario.id)}" data-course-id="${escapeHtml(course.id)}">
+                  <div class="scenario-row-main">
+                    <div class="scenario-row-meta">
+                      <span class="course-crumb">${escapeHtml(course.title)}</span>
+                      <span class="mode-badge mode-${scenario.mode}">${modeInfo.shortLabel}</span>
+                      ${done ? '<span class="done-badge">✓ 已完成</span>' : ''}
+                    </div>
+                    <h3>${escapeHtml(scenario.title)}</h3>
+                    <p>${escapeHtml(scenario.description)}</p>
+                  </div>
+                  <span class="row-cta">${scenario.mode === 'reading' ? '阅读 →' : '开始实战 →'}</span>
+                </article>
+              `
+            })
+            .join('')}
+        </div>
+      `
+      return
+    }
+
+    // 默认按模块卡片网格展示
+    const filteredCourses = this.courses
+      .filter((c) => this.diffFilter === 'all' || c.difficulty === this.diffFilter)
+      .map((course) => ({
+        course,
+        visibleScenarios: course.scenarios.filter((s) => this.matchesMode(s.mode)),
+      }))
+      .filter((entry) => entry.visibleScenarios.length > 0)
+
+    if (filteredCourses.length === 0) {
+      dynamicEl.innerHTML = `<div class="empty-state">当前筛选条件下暂无课程，请放宽模式或难度筛选。</div>`
+      return
+    }
+
+    dynamicEl.innerHTML = `
+      <div class="course-grid">
+        ${filteredCourses
+          .map(({ course, visibleScenarios }) => {
+            const total = course.scenarios.length
+            const done = course.scenarios.filter((s) => completedSet.has(s.id)).length
+            const pct = total > 0 ? Math.round((done / total) * 100) : 0
+            const handsOn = visibleScenarios.filter((s) => s.mode === 'hands-on').length
+            const partial = visibleScenarios.filter((s) => s.mode === 'partial').length
+            const reading = visibleScenarios.filter((s) => s.mode === 'reading').length
+
+            return `
+              <article class="course-card" data-open-course="${escapeHtml(course.id)}">
+                <div class="course-card-top">
+                  <span class="diff-badge diff-${course.difficulty}">${DIFFICULTY_LABEL[course.difficulty]}</span>
+                  <span class="course-count">${visibleScenarios.length} 关</span>
+                </div>
+                <h3>${escapeHtml(course.title)}</h3>
+                <p class="course-card-desc">${escapeHtml(course.description)}</p>
+                <div class="course-card-progress">
+                  <div class="progress-bar small"><div class="progress-fill" style="width:${pct}%"></div></div>
+                  <span class="progress-text">${done}/${total} 已完成</span>
+                </div>
+                <div class="course-card-footer">
+                  <div class="mode-dots">
+                    ${handsOn ? `<span class="dot-hands">● 可实操 ${handsOn}</span>` : ''}
+                    ${partial ? `<span class="dot-partial">● 适配 ${partial}</span>` : ''}
+                    ${reading ? `<span class="dot-reading">● 阅读 ${reading}</span>` : ''}
+                  </div>
+                  <span class="card-enter">进入模块 →</span>
+                </div>
+              </article>
+            `
+          })
+          .join('')}
+      </div>
+    `
+  }
+}

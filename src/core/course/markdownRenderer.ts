@@ -1,0 +1,288 @@
+import { Marked } from 'marked'
+import { encodeDataAttr, escapeHtml } from '../../utils/html'
+
+export interface RenderMarkdownOptions {
+  allowQuickSend: boolean
+  isReadingMode?: boolean
+}
+
+export interface RenderedStepContent {
+  html: string
+  execCommands: string[]
+}
+
+const EXEC_FENCE_RE = /```([a-zA-Z0-9_-]*)\r?\n((?:(?!```)[\s\S])*?)```\{\{exec\}\}/g
+const EXEC_INLINE_RE = /`([^`\r\n]+)`\{\{exec\}\}/g
+
+const ALLOWED_TAGS = new Set([
+  'A',
+  'B',
+  'BLOCKQUOTE',
+  'BR',
+  'CODE',
+  'DEL',
+  'DETAILS',
+  'DIV',
+  'EM',
+  'H1',
+  'H2',
+  'H3',
+  'H4',
+  'H5',
+  'H6',
+  'HR',
+  'I',
+  'KBD',
+  'LI',
+  'OL',
+  'P',
+  'PRE',
+  'S',
+  'SPAN',
+  'STRONG',
+  'SUMMARY',
+  'TABLE',
+  'TBODY',
+  'TD',
+  'TH',
+  'THEAD',
+  'TR',
+  'UL',
+])
+
+const DROP_WITH_CONTENT_TAGS = new Set([
+  'SCRIPT',
+  'STYLE',
+  'IFRAME',
+  'OBJECT',
+  'EMBED',
+  'SVG',
+  'MATH',
+  'TEMPLATE',
+  'NOSCRIPT',
+])
+
+const ALLOWED_ATTRS: Record<string, ReadonlySet<string>> = {
+  '*': new Set(['class', 'title']),
+  A: new Set(['href', 'target', 'rel']),
+  DETAILS: new Set(['open']),
+  TD: new Set(['align', 'colspan', 'rowspan']),
+  TH: new Set(['align', 'colspan', 'rowspan']),
+}
+
+function isSafeUrl(raw: string): boolean {
+  const normalized = raw.replace(/[\u0000-\u0020]+/g, '').toLowerCase()
+  if (!normalized) return true
+  if (
+    normalized.startsWith('http://') ||
+    normalized.startsWith('https://') ||
+    normalized.startsWith('mailto:') ||
+    normalized.startsWith('#') ||
+    normalized.startsWith('/') ||
+    normalized.startsWith('./') ||
+    normalized.startsWith('../')
+  ) {
+    return true
+  }
+  return !normalized.includes(':')
+}
+
+function sanitizeDomTree(root: ParentNode): void {
+  const nodes = Array.from(root.childNodes)
+  for (const node of nodes) {
+    if (node.nodeType === 8) {
+      // 移除 HTML 注释节点
+      node.parentNode?.removeChild(node)
+      continue
+    }
+    if (node.nodeType !== 1) continue
+    const el = node as Element
+    const tag = el.tagName.toUpperCase()
+
+    if (DROP_WITH_CONTENT_TAGS.has(tag)) {
+      el.remove()
+      continue
+    }
+
+    if (!ALLOWED_TAGS.has(tag)) {
+      // 保留安全纯文本后移除未知标签
+      const parent = el.parentNode
+      if (parent) {
+        sanitizeDomTree(el)
+        while (el.firstChild) parent.insertBefore(el.firstChild, el)
+        parent.removeChild(el)
+      }
+      continue
+    }
+
+    const globalAllowed = ALLOWED_ATTRS['*']
+    const tagAllowed = ALLOWED_ATTRS[tag]
+    for (const attr of Array.from(el.attributes)) {
+      const name = attr.name.toLowerCase()
+      if (name.startsWith('on')) {
+        el.removeAttribute(attr.name)
+        continue
+      }
+      const allowed = globalAllowed.has(name) || Boolean(tagAllowed?.has(name))
+      if (!allowed) {
+        el.removeAttribute(attr.name)
+        continue
+      }
+      if (name === 'href') {
+        if (!isSafeUrl(attr.value)) {
+          el.setAttribute('href', '#')
+        }
+      }
+    }
+
+    if (tag === 'A' && el.getAttribute('target') === '_blank') {
+      el.setAttribute('rel', 'noopener noreferrer')
+    }
+
+    sanitizeDomTree(el)
+  }
+}
+
+function sanitizeHtml(html: string): string {
+  // 预处理闭合与未闭合的 <svg>，防止未闭合的 <svg/onload=...> 进入 HTML5 foreign-content 吞并后续 <details>
+  const preCleaned = html
+    .replace(/<svg\b[\s\S]*?<\/svg>/gi, '')
+    .replace(/<svg\b[^>]*>/gi, '')
+
+  if (typeof DOMParser !== 'undefined') {
+    const doc = new DOMParser().parseFromString(`<body>${preCleaned}</body>`, 'text/html')
+    sanitizeDomTree(doc.body)
+    return doc.body.innerHTML
+  }
+  return preCleaned
+    .replace(/<(script|iframe|svg|object|embed|style)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+}
+
+function enhanceCallouts(html: string): string {
+  return html.replace(/<blockquote>\s*<p>([\s\S]*?)<\/p>/g, (full, inner: string) => {
+    const trimmed = inner.trimStart()
+    if (trimmed.startsWith('⚠️') || trimmed.startsWith('⚠')) {
+      return `<blockquote class="callout callout-warn"><p>${inner}</p>`
+    }
+    if (trimmed.startsWith('💡') || trimmed.startsWith('✅')) {
+      return `<blockquote class="callout callout-tip"><p>${inner}</p>`
+    }
+    if (trimmed.startsWith('❌')) {
+      return `<blockquote class="callout callout-danger"><p>${inner}</p>`
+    }
+    if (trimmed.startsWith('📖') || trimmed.startsWith('ℹ️') || trimmed.startsWith('ℹ')) {
+      return `<blockquote class="callout callout-info"><p>${inner}</p>`
+    }
+    return full
+  })
+}
+
+export function extractExecCommands(markdown: string): string[] {
+  const cmds: string[] = []
+  let m: RegExpExecArray | null
+  const fenceRe = new RegExp(EXEC_FENCE_RE.source, 'g')
+  while ((m = fenceRe.exec(markdown)) !== null) {
+    const text = m[2].trim()
+    if (text) cmds.push(text)
+  }
+  const inlineRe = new RegExp(EXEC_INLINE_RE.source, 'g')
+  while ((m = inlineRe.exec(markdown)) !== null) {
+    const text = m[1].trim()
+    if (text) cmds.push(text)
+  }
+  return cmds
+}
+
+export function renderStepMarkdown(
+  markdown: string,
+  options: RenderMarkdownOptions,
+): RenderedStepContent {
+  const execCommands: string[] = []
+  const placeholders = new Map<string, string>()
+  let placeholderSeq = 0
+
+  const createPlaceholder = (html: string): string => {
+    const key = `@@LLB_BLOCK_${++placeholderSeq}@@`
+    placeholders.set(key, html)
+    return key
+  }
+
+  let processed = markdown.replace(/\r\n/g, '\n')
+
+  // 1. 替换多行 {{exec}} 代码块（内容经 escapeHtml + encodeDataAttr 构造，安全隔离）
+  processed = processed.replace(EXEC_FENCE_RE, (_match, lang: string, rawCode: string) => {
+    const code = rawCode.trim()
+    execCommands.push(code)
+    const encoded = encodeDataAttr(code)
+    const badgeText = options.isReadingMode ? '参考命令（阅读演示）' : '在右侧终端执行'
+    const runBtn =
+      options.allowQuickSend && !options.isReadingMode
+        ? `<button type="button" class="cmd-action-btn cmd-run-btn" data-action="run-cmd" data-cmd="${encoded}" title="一键发送到终端执行">▶ 执行</button>`
+        : ''
+
+    const card = `<div class="exec-card" data-lang="${escapeHtml(lang || 'bash')}">
+      <div class="exec-card-header">
+        <span class="exec-card-label"><span class="exec-prompt-glyph">$</span> ${badgeText}</span>
+        <div class="exec-card-actions">
+          <button type="button" class="cmd-action-btn" data-action="copy-cmd" data-cmd="${encoded}" title="复制命令">复制</button>
+          ${runBtn}
+        </div>
+      </div>
+      <pre class="exec-card-code"><code>${escapeHtml(code)}</code></pre>
+    </div>`
+
+    return `\n\n${createPlaceholder(card)}\n\n`
+  })
+
+  // 2. 替换行内 `cmd`{{exec}}
+  processed = processed.replace(EXEC_INLINE_RE, (_match, rawCode: string) => {
+    const code = rawCode.trim()
+    execCommands.push(code)
+    const encoded = encodeDataAttr(code)
+    const action = options.allowQuickSend && !options.isReadingMode ? 'run-cmd' : 'copy-cmd'
+    const title =
+      options.allowQuickSend && !options.isReadingMode ? '点击直接发送到终端执行' : '点击复制命令'
+    const inlineHtml = `<button type="button" class="exec-inline" data-action="${action}" data-cmd="${encoded}" title="${title}"><code>${escapeHtml(code)}</code></button>`
+    return createPlaceholder(inlineHtml)
+  })
+
+  // 3. 使用独立 Marked 实例将普通代码块也转为安全占位符，避免被正文 DOM 清洗误伤 data-action / 代码正文
+  const markedInstance = new Marked({
+    gfm: true,
+    breaks: false,
+  })
+
+  markedInstance.use({
+    renderer: {
+      code({ text, lang }: { text: string; lang?: string }) {
+        const cleanCode = text.replace(/\n$/, '')
+        const encoded = encodeDataAttr(cleanCode)
+        const langLabel = lang ? escapeHtml(lang) : 'shell'
+        const blockHtml = `<div class="code-block">
+          <div class="code-block-header">
+            <span class="code-lang">${langLabel}</span>
+            <button type="button" class="cmd-action-btn" data-action="copy-cmd" data-cmd="${encoded}">复制</button>
+          </div>
+          <pre><code>${escapeHtml(cleanCode)}</code></pre>
+        </div>`
+        return createPlaceholder(blockHtml)
+      },
+    },
+  })
+
+  let rendered = markedInstance.parse(processed) as string
+
+  // 4. 先对 Markdown 正文做白名单 DOM 清洗 + Callout 增强，再以函数替换还原占位符（彻底规避 $$ / $& 替换转义）
+  rendered = enhanceCallouts(sanitizeHtml(rendered))
+  for (const [key, fragment] of placeholders) {
+    rendered = rendered
+      .replace(`<p>${key}</p>`, () => fragment)
+      .replace(key, () => fragment)
+  }
+
+  return {
+    html: rendered,
+    execCommands,
+  }
+}

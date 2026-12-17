@@ -1,0 +1,16 @@
+{
+  "title": "11. 远程之门：SSH 密钥认证与工程化",
+  "description": "理解 SSH 非对称加密握手与公钥签名验证机制，掌握 ssh-keygen、公钥分发、~/.ssh 严格权限校验与 ~/.ssh/config 跳板机配置。",
+  "details": {
+    "steps": [
+      {
+        "title": "非对称加密握手与 ssh-keygen 密钥对生成",
+        "text": "step1.md"
+      },
+      {
+        "title": "公钥分发、~/.ssh 严格权限校验与 config 工程化",
+        "text": "step2.md"
+      }
+    ]
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "title": "Kubernetes 网络流量模型与服务暴露实战",
+  "description": "深入理解 Pod IP、ClusterIP、NodePort 与 kube-proxy 转发路径，掌握 Endpoints 排障、port-forward 调试与生产 Ingress 方案。",
+  "details": {
+    "intro": {
+      "title": "K8s 网络模型：Pod IP、ClusterIP、NodePort 与 kube-proxy 转发路径",
+      "text": "intro.md"
+    },
+    "steps": [
+      {
+        "title": "通过 NodePort 暴露 Nginx 服务与 Endpoints 排障",
+        "text": "step1.md"
+      },
+      {
+        "title": "使用 kubectl port-forward 调试内部服务与生产替代方案 Ingress",
+        "text": "step2.md"
+      }
+    ]
+  }
+}

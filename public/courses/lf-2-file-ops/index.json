@@ -1,0 +1,36 @@
+{
+  "title": "2. 创造与毁灭：文件基础操作",
+  "description": "实战创建、复制、移动与删除文件及目录，深入理解 open、rename、unlink 系统调用与防误删规范。",
+  "details": {
+    "setup": "rm -rf /root/lab_ops; mkdir -p /root/lab_ops/templates; printf 'server=nginx\\nworkers=2\\n' > /root/lab_ops/templates/base.conf; printf 'stale cache data\\n' > /root/lab_ops/templates/obsolete.tmp",
+    "steps": [
+      {
+        "title": "创建目录树与空文件：mkdir 与 touch",
+        "text": "step1.md",
+        "check": {
+          "description": "创建 /root/lab_ops/project/src、backup 目录以及 src/app.conf 文件",
+          "shell": "[ -d /root/lab_ops/project/src ] && [ -d /root/lab_ops/project/backup ] && [ -f /root/lab_ops/project/src/app.conf ]",
+          "hint": "请执行 mkdir -p /root/lab_ops/project/src /root/lab_ops/project/backup，并用 touch 创建 /root/lab_ops/project/src/app.conf。"
+        }
+      },
+      {
+        "title": "复制、重命名与原子替换：cp 与 mv",
+        "text": "step2.md",
+        "check": {
+          "description": "备份模板到 base.conf.bak、递归复制 src_copy 并将 app.conf 重命名为 service.conf",
+          "shell": "[ -f /root/lab_ops/project/backup/base.conf.bak ] && [ -d /root/lab_ops/project/src_copy ] && [ -f /root/lab_ops/project/src/service.conf ] && [ ! -e /root/lab_ops/project/src/app.conf ]",
+          "hint": "请确认已复制 base.conf.bak 与 src_copy，并将 /root/lab_ops/project/src/app.conf 移动重命名为 service.conf。"
+        }
+      },
+      {
+        "title": "安全清理与高危防线：rm 与 unlink 机制",
+        "text": "step3.md",
+        "check": {
+          "description": "删除过期文件 obsolete.tmp 与副本目录 src_copy，同时保留 service.conf",
+          "shell": "[ ! -e /root/lab_ops/templates/obsolete.tmp ] && [ ! -e /root/lab_ops/project/src_copy ] && [ -f /root/lab_ops/project/src/service.conf ]",
+          "hint": "请使用 rm -f 删除 /root/lab_ops/templates/obsolete.tmp，并用 rm -rf 删除 /root/lab_ops/project/src_copy。"
+        }
+      }
+    ]
+  }
+}

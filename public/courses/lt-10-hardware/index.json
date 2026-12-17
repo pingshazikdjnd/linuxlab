@@ -1,0 +1,32 @@
+{
+  "title": "10. 硬件排查：CPU、内存与存储拓扑",
+  "description": "拿到一台新服务器或排查虚拟化性能怪象，如何一眼摸清真实物理底座？直读 /proc 伪文件系统盘点内核架构、CPU 标志位、块设备分区与真实挂载表，并对照 lscpu 与 lsblk。",
+  "details": {
+    "steps": [
+      {
+        "title": "CPU 架构与内核信息盘点：uname -a 与 /proc/cpuinfo",
+        "text": "step1.md",
+        "check": {
+          "description": "使用 uname -a 查看内核与指令集架构，并读取 /proc/cpuinfo 盘点处理器型号、核数与特性标志",
+          "commandPatterns": [
+            "(?:^|[;&|\\s])uname(?:\\s|$)",
+            "/proc/cpuinfo"
+          ],
+          "hint": "请在右侧终端依次执行 uname -a 与查看 /proc/cpuinfo 的命令后再点击验证。"
+        }
+      },
+      {
+        "title": "块设备、挂载表与内存拓扑盘点：/proc/partitions 与 /proc/mounts",
+        "text": "step2.md",
+        "check": {
+          "description": "查阅 /proc/partitions 块设备清单与 /proc/mounts 内核真实挂载表，核对系统存储拓扑",
+          "commandPatterns": [
+            "/proc/partitions",
+            "/proc/mounts"
+          ],
+          "hint": "请在右侧终端执行 cat /proc/partitions 与 cat /proc/mounts 观察底层设备与挂载信息。"
+        }
+      }
+    ]
+  }
+}

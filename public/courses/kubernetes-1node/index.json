@@ -1,0 +1,20 @@
+{
+  "title": "Kubernetes 单节点集群架构与 Pod 巡检",
+  "description": "理解 Kubernetes 控制面与工作节点核心组件协作原理，掌握 Pod 生命周期与命名空间排查实战。",
+  "details": {
+    "intro": {
+      "title": "单节点集群与控制面组件架构",
+      "text": "intro.md"
+    },
+    "steps": [
+      {
+        "title": "Pod 生命周期与 kubectl 命名空间排查实战",
+        "text": "step1.md"
+      }
+    ],
+    "finish": {
+      "title": "集群日常巡检速查总结",
+      "text": "finish.md"
+    }
+  }
+}

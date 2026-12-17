@@ -1,0 +1,29 @@
+{
+  "title": "17. 系统时钟与日期推演：date 与 cal",
+  "description": "深入理解 Linux 内核时间子系统、UTC/Unix Epoch 与日志时间戳规范，掌握 BusyBox 环境下用 date 替代 cal 进行日期与周序推演。",
+  "details": {
+    "setup": "mkdir -p /root/time_lab && rm -f /root/time_lab/deploy_*.log /root/time_lab/calendar_check.txt",
+    "steps": [
+      {
+        "title": "date 时间格式化、UTC/Epoch 时间戳与日志归档命名",
+        "text": "step1.md",
+        "check": {
+          "description": "实践 date 本地/UTC/Epoch 时间输出，并在 /root/time_lab/ 下生成带时间戳的 deploy_*.log 文件",
+          "shell": "ls /root/time_lab/deploy_*.log >/dev/null 2>&1",
+          "commandPatterns": ["date\\b"],
+          "hint": "请依次执行 date、date -u、date +%s，并使用 touch \"/root/time_lab/deploy_$(date -u +%Y%m%d_%H%M%S).log\" 生成带时间戳的日志文件。"
+        }
+      },
+      {
+        "title": "日历工具 cal 原理与 BusyBox date 替代推演",
+        "text": "step2.md",
+        "check": {
+          "description": "使用 date 格式化查询星期与年内第几天，并将 2026-10-01 的日期推演结果写入 /root/time_lab/calendar_check.txt",
+          "shell": "[ -s /root/time_lab/calendar_check.txt ] && grep -q '2026-10-01' /root/time_lab/calendar_check.txt",
+          "commandPatterns": ["date\\b.*\\+"],
+          "hint": "请执行 date -d \"2026-10-01\" \"+%Y-%m-%d %A %j\" > /root/time_lab/calendar_check.txt 完成日期推演与记录。"
+        }
+      }
+    ]
+  }
+}

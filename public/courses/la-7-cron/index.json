@@ -1,0 +1,16 @@
+{
+  "title": "7. 自动化之美：Crontab 定时任务",
+  "description": "掌握 crond 调度原理、系统级与用户级计划任务管理、五段式时间语法、最小化环境变量陷阱与 flock 防重入锁。",
+  "details": {
+    "steps": [
+      {
+        "title": "crond 守护进程与定时任务管理",
+        "text": "step1.md"
+      },
+      {
+        "title": "五段式表达式、最小化 PATH 陷阱与任务防重入锁",
+        "text": "step2.md"
+      }
+    ]
+  }
+}

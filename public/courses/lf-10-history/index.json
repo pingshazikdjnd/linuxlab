@@ -1,0 +1,21 @@
+{
+  "title": "10. 时光倒流：Shell 命令历史与审计",
+  "description": "实操查阅与检索 ~/.ash_history，深入剖析 Bash history 缓冲机制、事件展开与安全审计规范。",
+  "details": {
+    "setup": "printf 'pwd\\nls -la /etc\\nmkdir -p /root/deploy/logs\\nchmod 755 /root/deploy\\ngrep -rn \"ERROR\" /var/log\\ntar -C /etc -cf - hosts | gzip > /tmp/hosts.tar.gz\\n' > /root/.ash_history",
+    "steps": [
+      {
+        "title": "命令历史底层机制：ash 实操与 Bash 审计深度解析",
+        "text": "step1.md",
+        "check": {
+          "description": "查阅 ~/.ash_history 历史记录并按关键字检索历史命令",
+          "commandPatterns": [
+            "\\.ash_history",
+            "(?:^|[;&|\\s])grep\\s+"
+          ],
+          "hint": "请在右侧终端执行查看 ~/.ash_history 的命令，并使用 grep -n \"chmod\" ~/.ash_history 检索历史命令。"
+        }
+      }
+    ]
+  }
+}

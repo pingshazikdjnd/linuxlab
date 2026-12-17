@@ -1,0 +1,33 @@
+{
+  "title": "2. 文本手术刀：awk 数据流处理",
+  "description": "掌握 awk 的模式-动作执行模型、字段分隔机制、内置变量与关联数组聚合统计实战。",
+  "details": {
+    "setup": "cat > /root/access.log << 'EOF'\n192.168.1.10 GET /api/users 200 18\n192.168.1.25 POST /api/login 401 9\n192.168.1.10 GET /api/orders 200 42\n10.0.0.8 GET /api/health 200 2\n192.168.1.25 POST /api/login 401 11\n192.168.1.25 POST /api/login 429 4\n172.16.0.4 GET /api/orders/99 500 315\n192.168.1.10 DELETE /api/cache 204 15\n172.16.0.4 POST /api/pay 502 640\n10.0.0.8 GET /api/metrics 200 7\nEOF\ncat > /root/scores.csv << 'EOF'\nname,dept,score\nAlice,Backend,92\nBob,Frontend,78\nCarol,Backend,95\nDave,SRE,88\nEve,Frontend,91\nFrank,SRE,94\nGrace,Backend,86\nEOF",
+    "steps": [
+      {
+        "title": "字段分隔与模式-动作流",
+        "text": "step1.md",
+        "check": {
+          "description": "使用 awk 自定义分隔符提取 /etc/passwd、/root/access.log 与 /root/scores.csv 中的目标列",
+          "commandPatterns": [
+            "(?:^|[;&|\\s])awk\\b"
+          ],
+          "shell": "test -s /root/access.log && test -s /root/scores.csv",
+          "hint": "请在右侧终端执行本步中的 awk 命令，体验默认空白分隔与 -F 自定义分隔符提取字段。"
+        }
+      },
+      {
+        "title": "条件过滤、内置变量与聚合统计",
+        "text": "step2.md",
+        "check": {
+          "description": "结合条件过滤与关联数组完成日志状态码统计，并将部门平均分报告输出到 /root/dept_report.txt",
+          "commandPatterns": [
+            "(?:^|[;&|\\s])awk\\b"
+          ],
+          "shell": "test -s /root/dept_report.txt && grep -q 'Backend' /root/dept_report.txt",
+          "hint": "请执行本步最后的 awk 聚合统计命令，将结果重定向写入 /root/dept_report.txt 后再验证。"
+        }
+      }
+    ]
+  }
+}

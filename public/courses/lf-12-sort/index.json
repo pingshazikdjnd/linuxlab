@@ -1,0 +1,29 @@
+{
+  "title": "12. 文本排序与频次统计：sort 与 uniq",
+  "description": "深入理解 sort 外部归并排序、Locale 字节序优化与 uniq 相邻状态机，掌握生产级日志去重与 Top-N 频次聚合管道。",
+  "details": {
+    "setup": "mkdir -p /root/sort_lab\ncat << 'EOF' > /root/sort_lab/scores.csv\nservice,latency_ms,status\nauth,120,200\npay,9,200\norder,45,500\nsearch,1024,504\nuser,28,200\ncart,8,200\ngateway,310,502\nEOF\ncat << 'EOF' > /root/sort_lab/access.log\n10.0.1.12 GET /api/orders 200\n10.0.1.8 POST /api/pay 200\n10.0.1.12 GET /api/orders 200\n192.168.1.5 GET /health 200\n10.0.1.8 GET /api/cart 200\n172.16.0.4 POST /api/login 401\n10.0.1.12 GET /api/search 504\n10.0.1.99 GET /robots.txt 404\n10.0.1.8 GET /api/user 200\n192.168.1.5 GET /health 200\n10.0.1.12 POST /api/orders 500\n172.16.0.4 POST /api/login 401\nEOF\nrm -f /root/sort_lab/latency_top.csv /root/sort_lab/ip_rank.txt",
+    "steps": [
+      {
+        "title": "sort 排序引擎、Locale 字节序与多列数值排序",
+        "text": "step1.md",
+        "check": {
+          "description": "跳过 CSV 表头，按延迟数值降序排序并用 -o 安全写入 /root/sort_lab/latency_top.csv",
+          "shell": "[ -s /root/sort_lab/latency_top.csv ] && head -n 1 /root/sort_lab/latency_top.csv | grep -q '^search,1024,' && tail -n 1 /root/sort_lab/latency_top.csv | grep -q '^cart,8,'",
+          "commandPatterns": ["sort\\b"],
+          "hint": "请执行 tail -n +2 /root/sort_lab/scores.csv | LC_ALL=C sort -t ',' -k 2,2nr -o /root/sort_lab/latency_top.csv 并检查首行是否为 search,1024,504。"
+        }
+      },
+      {
+        "title": "uniq 相邻状态机与 sort | uniq -c 频次排名管道",
+        "text": "step2.md",
+        "check": {
+          "description": "利用 sort | uniq -c | sort -nr 统计访问日志高频 IP，并将排名写入 /root/sort_lab/ip_rank.txt",
+          "shell": "[ -s /root/sort_lab/ip_rank.txt ] && head -n 1 /root/sort_lab/ip_rank.txt | grep -q '10\\.0\\.1\\.12'",
+          "commandPatterns": ["uniq\\b"],
+          "hint": "请执行 cut -d ' ' -f 1 /root/sort_lab/access.log | sort | uniq -c | sort -nr > /root/sort_lab/ip_rank.txt 生成 IP 访问频次榜。"
+        }
+      }
+    ]
+  }
+}

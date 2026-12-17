@@ -1,0 +1,45 @@
+{
+  "title": "1. 系统命脉：进程管理",
+  "description": "从内核 /proc 进程表出发，掌握 ps 快照、top 动态指标解码与 POSIX 信号优雅/强制终止机制。",
+  "details": {
+    "setup": "cat > /root/graceful_worker.sh << 'EOF'\n#!/bin/sh\ntrap 'echo \"[graceful_worker] received SIGTERM, flushing cache and exiting cleanly\"; exit 0' TERM\nwhile true; do\n  sleep 1\ndone\nEOF\ncat > /root/stubborn_worker.sh << 'EOF'\n#!/bin/sh\ntrap '' TERM\nwhile true; do\n  sleep 1\ndone\nEOF\nchmod +x /root/graceful_worker.sh /root/stubborn_worker.sh",
+    "steps": [
+      {
+        "title": "进程快照与 /proc 机制 (ps)",
+        "text": "step1.md",
+        "check": {
+          "description": "使用 ps 查看进程快照，并读取 /proc 下的内核进程元数据",
+          "commandPatterns": [
+            "(?:^|[;&|\\s])ps(?:\\s|$)",
+            "/proc/"
+          ],
+          "hint": "请在终端依次运行 ps（或 ps | grep sh）以及 cat /proc/$$/status | head -n 10，观察内核进程表与 /proc 元数据。"
+        }
+      },
+      {
+        "title": "动态监控与 CPU 状态解码 (top)",
+        "text": "step2.md",
+        "check": {
+          "description": "运行 top 获取实时资源快照并核查 /proc/loadavg 负载队列",
+          "commandPatterns": [
+            "(?:^|[;&|\\s])top\\b"
+          ],
+          "hint": "请先执行 top -b -n 1 | head -n 15（若启动了交互式 top 请先按 q 退出）后再点击验证。"
+        }
+      },
+      {
+        "title": "信号机制：SIGTERM vs SIGKILL (kill)",
+        "text": "step3.md",
+        "check": {
+          "description": "分别实操 SIGTERM (15) 优雅退出与 SIGKILL (9) 强制终止，并清理失控进程",
+          "commandPatterns": [
+            "(?:^|[;&|\\s])kill\\b",
+            "(?:^|[;&|\\s])kill\\s+(?:-9|-KILL|-s\\s*KILL)"
+          ],
+          "shell": "! ps | grep -q '[s]tubborn_worker.sh'",
+          "hint": "请依次运行 graceful_worker.sh（用 kill -15 优雅终止）与 stubborn_worker.sh（验证 kill -15 无效后用 kill -9 彻底清理）。"
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "title": "8. 网络诊断 3：nc 瑞士军刀",
+  "description": "Ping 不通不代表端口挂了，Ping 通了也不代表服务活着。掌握 Netcat (nc) 四层端口探测、超时控制、临时 Mock 调试以及管道传输的安全红线。",
+  "details": {
+    "steps": [
+      {
+        "title": "Netcat 端口连通性探测 (-zv) 与超时控制",
+        "text": "step1.md"
+      },
+      {
+        "title": "临时监听、服务 Mock 与管道文件传输安全风险",
+        "text": "step2.md"
+      }
+    ]
+  }
+}

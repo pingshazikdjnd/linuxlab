@@ -1,0 +1,12 @@
+{
+  "title": "5. 星际穿越：分布式远程仓库架构与跟踪分支",
+  "description": "理解分布式协作中 origin、远程跟踪分支与 refspec 映射机制，掌握多远端配置与鉴权排查。",
+  "details": {
+    "steps": [
+      {
+        "title": "分布式远程仓库架构、origin 与跟踪分支 (git remote)",
+        "text": "step1.md"
+      }
+    ]
+  }
+}

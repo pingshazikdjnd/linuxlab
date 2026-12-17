@@ -1,0 +1,49 @@
+{
+  "title": "Linux 文件查看、流式编辑与日志检索实战",
+  "description": "深度掌握 cat/head/tail 流式首尾速查、more/less 大文件按需分页、sed 模式空间流式编辑与 grep 正则上下文排查。",
+  "details": {
+    "setup": "mkdir -p /root/view_lab/services\ncat << 'EOF' > /root/view_lab/app.log\n2026-05-01 08:00:01 INFO  [boot] loading config /etc/app/prod.yaml\n2026-05-01 08:00:02 INFO  [boot] db pool initialized max_conn=64\n2026-05-01 08:00:03 INFO  [http] listening on 0.0.0.0:8080\n2026-05-01 08:01:10 DEBUG [auth] jwt key cache warmed\n2026-05-01 08:02:14 INFO  [req] GET /api/v1/orders 200 12ms\n2026-05-01 08:02:39 WARN  [cache] redis latency high 145ms\n2026-05-01 08:03:01 INFO  [req] POST /api/v1/pay 200 41ms\n2026-05-01 08:03:18 ERROR [db] connection timeout host=10.0.2.21:5432\n2026-05-01 08:03:19 INFO  [db] failover switching to replica 10.0.2.22\n2026-05-01 08:04:05 INFO  [req] GET /api/v1/health 200 2ms\n2026-05-01 08:05:22 WARN  [queue] consumer lag=420 topic=orders\n2026-05-01 08:06:11 INFO  [req] GET /api/v1/profile 200 9ms\n2026-05-01 08:07:45 ERROR [pay] upstream 504 gateway timeout\n2026-05-01 08:07:46 WARN  [pay] circuit breaker half-open\n2026-05-01 08:08:00 INFO  [req] GET /api/v1/catalog 200 15ms\n2026-05-01 08:09:12 INFO  [metrics] flushed 1280 datapoints\n2026-05-01 08:10:03 DEBUG [gc] pause=4.2ms heap=182MB\n2026-05-01 08:11:27 FATAL [worker] out of file descriptors limit=1024\n2026-05-01 08:11:28 INFO  [supervisor] restarting worker pid=4412\n2026-05-01 08:12:00 INFO  [boot] worker recovered healthy\n2026-05-01 08:13:05 INFO  [req] GET /api/v1/orders 200 18ms\n2026-05-01 08:14:19 WARN  [tls] cert expires in 14 days\n2026-05-01 08:15:30 ERROR [auth] token signature mismatch uid=908\n2026-05-01 08:16:00 INFO  [req] GET /api/v1/health 200 1ms\n2026-05-01 08:17:42 INFO  [cron] hourly summary exported\nEOF\nawk 'BEGIN{for(i=1;i<=300;i++) printf \"2026-05-01 10:%02d:%02d %-5s req_id=%04d latency=%dms\\n\", int(i/60), i%60, (i%40==0?\"ERROR\":(i%15==0?\"WARN\":\"INFO\")), i, (i*17)%500}' > /root/view_lab/big_access.log\ncat << 'EOF' > /root/view_lab/nginx.conf\n# Legacy staging reverse proxy config\nserver {\n    listen 80;\n    server_name old-api.internal;\n\n    # Upstream API endpoints\n    location /v1/ {\n        proxy_pass http://old-api.internal;\n        proxy_set_header X-Origin http://old-api.internal;\n    }\n}\nEOF\nprintf 'service=auth\ntimeout_ms=1500\nretry=2\n' > /root/view_lab/services/auth.conf\nprintf 'service=pay\ntimeout_ms=3000\nfallback=enabled\n' > /root/view_lab/services/pay.conf\nrm -f /root/view_lab/tail_slice.log /root/view_lab/nginx.conf.bak /root/view_lab/alerts.txt",
+    "steps": [
+      {
+        "title": "日志首尾速查与流式读取 (cat, head, tail)",
+        "text": "step1.md",
+        "check": {
+          "description": "使用 cat/head/tail 巡检 app.log 首尾内容，并将第 21 行至末尾切片输出到 /root/view_lab/tail_slice.log",
+          "shell": "[ -s /root/view_lab/tail_slice.log ] && [ \"$(wc -l < /root/view_lab/tail_slice.log)\" -eq 5 ]",
+          "commandPatterns": ["head\\b", "tail\\b"],
+          "hint": "请依次体验 cat -n | head -n 8 与 tail -n 5，并执行 tail -n +21 /root/view_lab/app.log > /root/view_lab/tail_slice.log。"
+        }
+      },
+      {
+        "title": "大文件按需分页与交互检索 (more, less)",
+        "text": "step2.md",
+        "check": {
+          "description": "使用 more 与 less 分页浏览 /root/view_lab/big_access.log 并按 q 退回命令行提示符",
+          "shell": "[ -f /root/view_lab/big_access.log ]",
+          "commandPatterns": ["less\\b"],
+          "hint": "请在右侧终端运行 less /root/view_lab/big_access.log 体验翻页与 /ERROR 搜索，按 q 退出后再点击「验证本步」。"
+        }
+      },
+      {
+        "title": "模式空间与流式批量编辑 (sed)",
+        "text": "step3.md",
+        "check": {
+          "description": "先备份 nginx.conf，再使用 sed -i 替换后端地址并剔除 # 注释行与空行",
+          "shell": "[ -f /root/view_lab/nginx.conf.bak ] && grep -q 'https://api\\.prod\\.local' /root/view_lab/nginx.conf && ! grep -q '^#' /root/view_lab/nginx.conf && ! grep -q 'old-api\\.internal' /root/view_lab/nginx.conf",
+          "commandPatterns": ["sed\\b"],
+          "hint": "请先执行 cp 备份为 nginx.conf.bak，再用 sed -i 将 http://old-api.internal 与 old-api.internal 替换为新地址，并删除注释行与空行。"
+        }
+      },
+      {
+        "title": "正则引擎、上下文与递归排障 (grep)",
+        "text": "step4.md",
+        "check": {
+          "description": "使用 grep -inE 检索 app.log 中的 ERROR/FATAL 告警并导出到 /root/view_lab/alerts.txt，同时练习递归目录检索",
+          "shell": "[ -s /root/view_lab/alerts.txt ] && grep -qi 'ERROR' /root/view_lab/alerts.txt && grep -qi 'FATAL' /root/view_lab/alerts.txt && ! grep -q 'INFO' /root/view_lab/alerts.txt",
+          "commandPatterns": ["grep\\b"],
+          "hint": "请执行 grep -inE 'error|fatal' /root/view_lab/app.log > /root/view_lab/alerts.txt 并运行 grep -rn 递归搜索示例。"
+        }
+      }
+    ]
+  }
+}

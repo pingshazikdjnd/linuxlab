@@ -1,0 +1,21 @@
+{
+  "title": "8. 终端编辑器：Vim 入门",
+  "description": "在内置 vi 中实战模式切换与保存退出，系统掌握 Vim 模态编辑哲学与高效操作体系。",
+  "details": {
+    "setup": "rm -rf /root/lab_vi; mkdir -p /root/lab_vi; printf '# LinuxLab App Config\\nenv=dev\\nport=8080\\ndebug=true\\n' > /root/lab_vi/app.conf",
+    "steps": [
+      {
+        "title": "模态编辑实战：vi 生存技能与 Vim 核心哲学",
+        "text": "step1.md",
+        "check": {
+          "description": "使用内置 vi 编辑 /root/lab_vi/app.conf，写入含 prod 的配置并保存退出",
+          "commandPatterns": [
+            "(?:^|[;&|\\s])vi\\s+"
+          ],
+          "shell": "[ -f /root/lab_vi/app.conf ] && grep -q 'prod' /root/lab_vi/app.conf",
+          "hint": "请先执行 vi /root/lab_vi/app.conf，按 G 跳至末尾后按 o 进入插入模式输入 env=prod，按 Esc 回到普通模式，输入 :wq 回车保存退出后再点击验证。"
+        }
+      }
+    ]
+  }
+}

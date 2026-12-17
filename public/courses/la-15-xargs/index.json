@@ -1,0 +1,23 @@
+{
+  "title": "15. 参数流水线：xargs 与 ARG_MAX 突破",
+  "description": "理解内核 execve() 的 ARG_MAX 参数长度上限，实操 xargs 分批构造命令行与 find -print0 | xargs -0 空格安全删除。",
+  "details": {
+    "setup": "mkdir -p /root/xargs_lab\ntouch /root/xargs_lab/cache1.tmp /root/xargs_lab/cache2.tmp \"/root/xargs_lab/backup 2026.tmp\" \"/root/xargs_lab/my report draft.tmp\"\nprintf 'service=order-api\\nport=8080\\n' > /root/xargs_lab/app.conf",
+    "steps": [
+      {
+        "title": "ARG_MAX 突破、分批构造参数与 find -print0 空格安全实操",
+        "text": "step1.md",
+        "check": {
+          "description": "使用 xargs -n 体验分批构造参数，并通过 find -print0 | xargs -0 安全删除含空格的 .tmp 文件且保留 app.conf",
+          "commandPatterns": [
+            "(?:^|[;&|\\s])xargs\\b",
+            "-print0",
+            "-0"
+          ],
+          "shell": "test -f /root/xargs_lab/app.conf && test -z \"$(find /root/xargs_lab -name '*.tmp')\"",
+          "hint": "请执行 find /root/xargs_lab -name '*.tmp' -print0 | xargs -0 -t rm -f 安全清理全部 .tmp 测试文件（含带空格文件名），并保留 app.conf。"
+        }
+      }
+    ]
+  }
+}

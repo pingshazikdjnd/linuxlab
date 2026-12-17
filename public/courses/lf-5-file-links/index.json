@@ -1,0 +1,30 @@
+{
+  "title": "5. 狸猫换太子：软链接与硬链接",
+  "description": "通过 ln -s 与 ln 实操，彻底搞懂 Linux 的 Inode、Dentry 与两种链接的底层差异。",
+  "details": {
+    "setup": "rm -rf /root/lab_links; mkdir -p /root/lab_links/releases/v1 /root/lab_links/releases/v2; printf 'version=1.0\\n' > /root/lab_links/releases/v1/app.txt; printf 'version=2.0\\n' > /root/lab_links/releases/v2/app.txt; printf 'original data\\n' > /root/lab_links/origin.txt",
+    "steps": [
+      {
+        "title": "符号链接（软链接）：ln -s 与版本切换",
+        "text": "step1.md",
+        "check": {
+          "description": "创建软链接 /root/lab_links/current 并将其切换指向 releases/v2",
+          "shell": "[ -L /root/lab_links/current ] && grep -q 'version=2.0' /root/lab_links/current/app.txt",
+          "hint": "请先执行 ln -s 创建 current 指向 v1，再用 ln -sfn /root/lab_links/releases/v2 /root/lab_links/current 切换到 v2。"
+        }
+      },
+      {
+        "title": "硬链接与 Inode 引用计数：ln 机制实证",
+        "text": "step2.md",
+        "check": {
+          "description": "创建硬链接 hard.txt 并在删除 origin.txt 后确认数据依然完好",
+          "commandPatterns": [
+            "(?:^|[;&|\\s])ln\\s+[^-]"
+          ],
+          "shell": "[ -f /root/lab_links/hard.txt ] && [ ! -L /root/lab_links/hard.txt ] && [ ! -e /root/lab_links/origin.txt ] && grep -q 'original data' /root/lab_links/hard.txt",
+          "hint": "请先执行 ln /root/lab_links/origin.txt /root/lab_links/hard.txt，观察 inode 编号后再执行 rm /root/lab_links/origin.txt。"
+        }
+      }
+    ]
+  }
+}

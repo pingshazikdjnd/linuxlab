@@ -1,0 +1,39 @@
+{
+  "title": "Linux 多用户与身份管理深度实战",
+  "description": "基于 BusyBox adduser/deluser/passwd/su 实操用户全生命周期，深入剖析 /etc/passwd、/etc/shadow 与 /etc/group 结构，并对照 GNU useradd/usermod/sudo 权限审计体系。",
+  "details": {
+    "setup": "deluser devops 2>/dev/null; deluser temp_qa 2>/dev/null; rm -rf /home/devops /home/temp_qa",
+    "steps": [
+      {
+        "title": "用户生命周期实操与 /etc/passwd、/etc/shadow 解剖",
+        "text": "step1.md",
+        "check": {
+          "description": "使用 BusyBox adduser -D 创建 UID 为 1050 的 devops 用户，并演练临时用户 temp_qa 的创建与 deluser 彻底清理",
+          "shell": "[ \"$(id -u devops 2>/dev/null)\" = \"1050\" ] && ! id temp_qa >/dev/null 2>&1 && [ ! -e /home/temp_qa ]",
+          "commandPatterns": ["adduser\\b", "deluser\\b"],
+          "hint": "请先执行 adduser -D -u 1050 devops 创建保留账户，再完成 temp_qa 的 adduser -D 与 deluser temp_qa && rm -rf /home/temp_qa 清理。"
+        }
+      },
+      {
+        "title": "口令策略 passwd、账户锁定与 /etc/group 剖析",
+        "text": "step2.md",
+        "check": {
+          "description": "为 devops 设置口令并演练 passwd -l 锁定与 passwd -u 解锁，确认 /etc/shadow 为已设密解锁状态",
+          "shell": "id devops && [ -n \"$(grep '^devops:' /etc/shadow | cut -d ':' -f 2)\" ] && [ \"$(grep '^devops:' /etc/shadow | cut -d ':' -f 2 | cut -c 1)\" != \"!\" ]",
+          "commandPatterns": ["passwd\\b"],
+          "hint": "请确保 devops 已存在，依次演练设置口令、passwd -l devops（锁定）与 passwd -u devops（解锁），确认最终处于解锁状态后再验证。"
+        }
+      },
+      {
+        "title": "su - 完整环境切换实操与 sudo 权限审计机制",
+        "text": "step3.md",
+        "check": {
+          "description": "使用 su 对比非登录与 su - 登录环境切换（验证前请确保已通过 exit 返回 root 身份）",
+          "shell": "[ \"$(id -u)\" -eq 0 ] && id devops",
+          "commandPatterns": ["su\\b.*devops"],
+          "hint": "请先运行 su 切换至 devops 验证环境差异；若交互进入了 devops 会话，请先输入 exit 返回 root 提示符再点击验证。"
+        }
+      }
+    ]
+  }
+}

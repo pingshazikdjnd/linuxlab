@@ -1,0 +1,32 @@
+{
+  "title": "2. 磁盘爆满：存储排查",
+  "description": "线上服务报 No space left on device 崩溃？掌握 Block 空间与 Inode 索引节点双故障模型，快速定位并安全清理磁盘空间大户。",
+  "details": {
+    "setup": "rm -rf /root/disk_lab && mkdir -p /root/disk_lab/logs /root/disk_lab/cache /root/disk_lab/tmp && dd if=/dev/zero of=/root/disk_lab/logs/app-error.log bs=1024 count=512 2>/dev/null && dd if=/dev/zero of=/root/disk_lab/cache/session.dat bs=1024 count=192 2>/dev/null && dd if=/dev/zero of=/root/disk_lab/tmp/dump.tmp bs=1024 count=64 2>/dev/null && echo 'disk troubleshooting lab' > /root/disk_lab/README.txt",
+    "steps": [
+      {
+        "title": "挂载点容量排查：df -h 与双故障模型",
+        "text": "step1.md",
+        "check": {
+          "description": "使用 df -h 查看各挂载点空间占用情况",
+          "commandPatterns": [
+            "(?:^|[;&|\\s])df(?:\\s|$)"
+          ],
+          "hint": "请先在右侧终端执行 df -h 查看文件系统使用率后再点击验证。"
+        }
+      },
+      {
+        "title": "揪出空间大户：du -sh 与 du -k | sort -nr",
+        "text": "step2.md",
+        "check": {
+          "description": "使用 du -sh 与 du -k ... | sort -nr 定位 /root/disk_lab 中占用最大的目录和日志文件",
+          "commandPatterns": [
+            "(?:^|[;&|\\s])du\\s",
+            "(?:^|[;&|\\s])sort\\s"
+          ],
+          "hint": "请执行 du -sh /root/disk_lab/* 以及 du -k /root/disk_lab/* | sort -nr 找出体积最大的子目录。"
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "title": "5. 日志中心：journalctl 深度检索与治理",
+  "description": "理解 systemd-journald 结构化二进制日志架构，掌握按时间、优先级、服务单元过滤与日志磁盘配额治理。",
+  "details": {
+    "steps": [
+      {
+        "title": "二进制日志架构与按时间/优先级检索",
+        "text": "step1.md"
+      },
+      {
+        "title": "按服务单元实时追踪与磁盘配额治理",
+        "text": "step2.md"
+      }
+    ]
+  }
+}

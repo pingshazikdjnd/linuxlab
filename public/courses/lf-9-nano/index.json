@@ -1,0 +1,12 @@
+{
+  "title": "9. 终端编辑器：Nano 入门",
+  "description": "深入理解 Nano 的无模式编辑架构、ncurses 渲染机制、高频快捷键与生产适用边界。",
+  "details": {
+    "steps": [
+      {
+        "title": "无模式编辑器：Nano 架构、快捷键与生产实践",
+        "text": "step1.md"
+      }
+    ]
+  }
+}

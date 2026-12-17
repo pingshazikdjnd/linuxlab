@@ -1,0 +1,12 @@
+{
+  "title": "8. 后悔药：Reset、Revert 边界与 Reflog 抢救",
+  "description": "精准区分 reset 三种模式与 revert 公共分支铁律，掌握利用 reflog 在保护窗口内起死回生。",
+  "details": {
+    "steps": [
+      {
+        "title": "回退与撤销边界：reset 三模式、revert 公共分支铁律与 reflog 抢救",
+        "text": "step1.md"
+      }
+    ]
+  }
+}

@@ -1,0 +1,87 @@
+import type { AppRoute, HashRouter } from '../core/router'
+import type { AppStorage } from '../core/storage'
+import type { CheatSheetDrawer } from './components/cheatSheetDrawer'
+
+export class GlobalNavbar {
+  private el: HTMLElement
+  private progressBadgeEl: HTMLSpanElement
+  private navHomeBtn: HTMLButtonElement
+  private navSandboxBtn: HTMLButtonElement
+  private totalScenarios = 62
+  private validScenarioIds: ReadonlySet<string> | null = null
+
+  constructor(
+    container: HTMLElement,
+    private router: HashRouter,
+    private storage: AppStorage,
+    private drawer: CheatSheetDrawer,
+  ) {
+    this.el = document.createElement('header')
+    this.el.className = 'topbar'
+    this.el.innerHTML = `
+      <div class="topbar-left">
+        <button type="button" class="brand-btn" data-nav="home" title="返回学习大厅">
+          <span class="brand-logo">&gt;_</span>
+          <span class="brand-name">LinuxLab</span>
+          <span class="brand-tag">本地真机实战台</span>
+        </button>
+        <nav class="topbar-nav" aria-label="主导航">
+          <button type="button" class="topbar-link" data-nav="home">课程大厅</button>
+          <button type="button" class="topbar-link" data-nav="sandbox">自由沙盒</button>
+        </nav>
+      </div>
+      <div class="topbar-right">
+        <span class="progress-pill" id="global-progress-pill" title="已通关关卡数">已完成 0 / 62</span>
+        <button type="button" class="topbar-action-btn" id="open-cheatsheet-btn" title="打开命令速查与 BusyBox 差异手册 (Ctrl+K)">
+          <span>命令速查</span>
+          <kbd>Ctrl K</kbd>
+        </button>
+      </div>
+    `
+    container.appendChild(this.el)
+
+    this.progressBadgeEl = this.el.querySelector('#global-progress-pill') as HTMLSpanElement
+    this.navHomeBtn = this.el.querySelector('.topbar-nav [data-nav="home"]') as HTMLButtonElement
+    this.navSandboxBtn = this.el.querySelector('.topbar-nav [data-nav="sandbox"]') as HTMLButtonElement
+
+    this.el.addEventListener('click', (e) => {
+      const target = e.target as HTMLElement
+      const navBtn = target.closest<HTMLElement>('[data-nav]')
+      if (navBtn) {
+        const dest = navBtn.dataset.nav
+        if (dest === 'home') this.router.navigate({ view: 'home' })
+        else if (dest === 'sandbox') this.router.navigate({ view: 'sandbox' })
+        return
+      }
+      if (target.closest('#open-cheatsheet-btn')) {
+        this.drawer.open()
+      }
+    })
+
+    this.storage.subscribe(() => this.refreshProgress())
+    this.refreshProgress()
+  }
+
+  setValidScenarioIds(ids: Iterable<string>): void {
+    const set = new Set(ids)
+    this.validScenarioIds = set
+    this.totalScenarios = set.size
+    this.refreshProgress()
+  }
+
+  private refreshProgress(): void {
+    const completedList = this.storage.getState().completedScenarios
+    const completed = this.validScenarioIds
+      ? completedList.filter((id) => this.validScenarioIds!.has(id)).length
+      : completedList.length
+    this.progressBadgeEl.textContent = `已完成 ${completed} / ${this.totalScenarios}`
+  }
+
+  updateActiveRoute(route: AppRoute): void {
+    this.navHomeBtn.classList.toggle(
+      'active',
+      route.view === 'home' || route.view === 'course' || route.view === 'scenario',
+    )
+    this.navSandboxBtn.classList.toggle('active', route.view === 'sandbox')
+  }
+}

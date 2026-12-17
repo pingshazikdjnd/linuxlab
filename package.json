@@ -1,0 +1,31 @@
+{
+  "name": "linuxlab",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "validate:courses": "node scripts/validate-courses.mjs",
+    "prepare:v86": "node scripts/prepare-v86.mjs",
+    "gen:snapshot": "node scripts/gen-snapshot.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "happy-dom": "^21.0.4",
+    "puppeteer": "^25.5.0",
+    "typescript": "^7.0.2",
+    "v86": "^0.5.432",
+    "vite": "^8.2.0",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "fzstd": "^0.1.1",
+    "marked": "^18.0.9"
+  }
+}

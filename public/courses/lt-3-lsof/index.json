@@ -1,0 +1,33 @@
+{
+  "title": "3. 谁动了我的文件：lsof",
+  "description": "删了大文件磁盘空间却不释放？卸载分区报 target is busy？端口被谁占用了？深入文件描述符与引用计数机制，用 lsof 与 /proc 揪出幕后进程。",
+  "details": {
+    "setup": "rm -rf /root/lsof_lab /root/mnt_lab && mkdir -p /root/lsof_lab /root/mnt_lab && echo 'mounted-volume-data' > /root/mnt_lab/app.dat",
+    "steps": [
+      {
+        "title": "进程打开文件与「已删未释放」实操排查",
+        "text": "step1.md",
+        "check": {
+          "description": "实操 lsof 与 /proc/$$/fd 查看打开的文件描述符，并用 lsof | grep 定位已删除但仍被占用的句柄",
+          "commandPatterns": [
+            "(?:^|[;&|\\s])lsof(?:\\s|$)",
+            "/proc/"
+          ],
+          "hint": "请先在右侧终端执行 lsof | head -n 15、ls -l /proc/$$/fd 以及已删句柄复现命令后再点击验证。"
+        }
+      },
+      {
+        "title": "挂载点占用与 device is busy 排障流程",
+        "text": "step2.md",
+        "check": {
+          "description": "使用 lsof | grep mnt_lab 定位占用目标目录的进程句柄并完成释放",
+          "commandPatterns": [
+            "(?:^|[;&|\\s])lsof(?:\\s|$)",
+            "mnt_lab"
+          ],
+          "hint": "请在右侧终端执行占用 /root/mnt_lab/app.dat 并用 lsof | grep mnt_lab 过滤排查的命令。"
+        }
+      }
+    ]
+  }
+}

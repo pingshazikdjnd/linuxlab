@@ -1,0 +1,33 @@
+{
+  "title": "1. 资源告急：CPU 与内存排查",
+  "description": "服务卡顿、响应飙升或进程被神秘斩杀？从内存 Page Cache / OOM Killer 机制到 CPU Load Average 调度队列，建立完整的资源救火诊断链。",
+  "details": {
+    "steps": [
+      {
+        "title": "内存深度诊断：free -m 与 /proc/meminfo",
+        "text": "step1.md",
+        "check": {
+          "description": "在右侧终端执行 free -m 查看内存概览，并查阅 /proc/meminfo 细项指标",
+          "commandPatterns": [
+            "(?:^|[;&|\\s])free(?:\\s|$)",
+            "/proc/meminfo"
+          ],
+          "hint": "请依次在右侧终端执行 free -m 和查看 /proc/meminfo 的命令后再点击验证。"
+        }
+      },
+      {
+        "title": "CPU 负载与核心数诊断：uptime、top 与 /proc/cpuinfo",
+        "text": "step2.md",
+        "check": {
+          "description": "使用 uptime 观察 Load Average、统计 /proc/cpuinfo 逻辑核数，并运行 top 查看实时进程占用",
+          "commandPatterns": [
+            "(?:^|[;&|\\s])uptime(?:\\s|$)",
+            "/proc/cpuinfo",
+            "(?:^|[;&|\\s])top(?:\\s|$)"
+          ],
+          "hint": "请先在右侧终端执行 uptime、grep -c ^processor /proc/cpuinfo 以及 top -b -n 1 | head -n 15（若运行交互式 top 请先按 q 退出）。"
+        }
+      }
+    ]
+  }
+}

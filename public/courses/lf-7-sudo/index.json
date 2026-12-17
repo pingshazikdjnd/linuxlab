@@ -1,0 +1,34 @@
+{
+  "title": "7. 提权魔法：sudo 与 su",
+  "description": "实操 adduser 与 su 身份切换，深度剖析 UID/EUID、SUID 与 sudo 最小权限安全模型。",
+  "details": {
+    "setup": "deluser newbie 2>/dev/null || true; rm -rf /home/newbie /tmp/root_secret.txt /tmp/newbie_task.ok; printf 'TOP_SECRET_KEY=root-only\\n' > /tmp/root_secret.txt; chmod 600 /tmp/root_secret.txt",
+    "steps": [
+      {
+        "title": "身份切换实战：adduser -D 与 su",
+        "text": "step1.md",
+        "check": {
+          "description": "使用 adduser -D 创建 newbie，完成 su - newbie 切换隔离验证并 exit 返回 root",
+          "commandPatterns": [
+            "(?:^|[;&|\\s])adduser\\s+",
+            "(?:^|[;&|\\s])su\\s+"
+          ],
+          "shell": "id newbie && [ \"$(id -u)\" -eq 0 ]",
+          "hint": "请先执行 adduser -D newbie 创建用户，用 su - newbie 切换体验权限隔离，最后执行 exit 退回 root 身份再点击验证。"
+        }
+      },
+      {
+        "title": "最小权限机制：sudo、/etc/sudoers 与 su -c 替代",
+        "text": "step2.md",
+        "check": {
+          "description": "使用 su - newbie -c 以目标用户身份执行命令并生成属主为 newbie 的 /tmp/newbie_task.ok",
+          "commandPatterns": [
+            "(?:^|[;&|\\s])su\\s+.*-c"
+          ],
+          "shell": "[ -f /tmp/newbie_task.ok ] && ls -l /tmp/newbie_task.ok | grep -q 'newbie'",
+          "hint": "请确保处于 root 身份且 newbie 已创建（如跳过第 1 步请先运行 adduser -D newbie），再执行 su - newbie -c 'id && pwd && id > /tmp/newbie_task.ok'。"
+        }
+      }
+    ]
+  }
+}

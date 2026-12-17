@@ -1,0 +1,43 @@
+{
+  "title": "1. 目录漫游：文件系统导览",
+  "description": "掌握 pwd、ls 与 cd，理解进程工作目录、FHS 目录树与路径解析机制。",
+  "details": {
+    "setup": "rm -rf /root/lab_nav; mkdir -p /root/lab_nav/configs /root/lab_nav/logs /root/lab_nav/scripts; printf 'port=8080\\nmode=dev\\n' > /root/lab_nav/configs/app.conf; printf 'API_TOKEN=demo-only\\n' > /root/lab_nav/configs/.env; printf 'boot completed\\n' > /root/lab_nav/logs/boot.log",
+    "steps": [
+      {
+        "title": "定位当前坐标：pwd 与进程工作目录",
+        "text": "step1.md",
+        "check": {
+          "description": "使用 pwd 确认当前进程的工作目录",
+          "commandPatterns": [
+            "(?:^|[;&|\\s])pwd(?:\\s|$)"
+          ],
+          "hint": "请在右侧终端输入 pwd 并按回车执行。"
+        }
+      },
+      {
+        "title": "透视目录结构：ls 与 POSIX 选项规范",
+        "text": "step2.md",
+        "check": {
+          "description": "使用包含 -l 与 -a 选项的 ls 查看目录详情与隐藏文件",
+          "commandPatterns": [
+            "(?:^|[;&|\\s])ls\\s+-[a-zA-Z]*a",
+            "(?:^|[;&|\\s])ls\\s+-[a-zA-Z]*l"
+          ],
+          "hint": "请在右侧终端执行 ls -la /root/lab_nav/configs，观察隐藏文件 .env 与详细属性列。"
+        }
+      },
+      {
+        "title": "在目录树中穿梭：cd 与路径解析",
+        "text": "step3.md",
+        "check": {
+          "description": "使用 cd 在目录树中完成绝对路径、上级目录与返回切换",
+          "commandPatterns": [
+            "(?:^|[;&|\\s])cd\\s+"
+          ],
+          "hint": "请在右侧终端依次执行本步的 cd 切换命令（如 cd /root/lab_nav/configs、cd ..、cd -）。"
+        }
+      }
+    ]
+  }
+}

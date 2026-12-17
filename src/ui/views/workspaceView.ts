@@ -1,0 +1,791 @@
+import { renderStepMarkdown } from '../../core/course/markdownRenderer'
+import { courseRepository } from '../../core/course/repository'
+import {
+  MODE_META,
+  type CourseGroup,
+  type LoadedScenario,
+  type ScenarioSummary,
+  type StepCheckSpec,
+} from '../../core/course/types'
+import {
+  deriveFallbackCheck,
+  verifyStep,
+  type VerificationResult,
+} from '../../core/course/verifier'
+import type { HashRouter } from '../../core/router'
+import type { AppStorage } from '../../core/storage'
+import type { TerminalController } from '../../core/terminal/terminalController'
+import type { VmStatusEvent } from '../../core/vm/types'
+import type { VmBridge } from '../../core/vm/vmBridge'
+import type { VmEngine } from '../../core/vm/vmEngine'
+import { decodeDataAttr, escapeHtml } from '../../utils/html'
+import type { CheatSheetDrawer } from '../components/cheatSheetDrawer'
+import { copyToClipboard, showToast } from '../components/toast'
+
+export class WorkspaceView {
+  private root: HTMLElement
+  private currentCourse: CourseGroup | null = null
+  private currentSummary: ScenarioSummary | null = null
+  private currentScenario: LoadedScenario | null = null
+  private currentStepIndex = 0
+  private currentExecCommands: string[] = []
+  private lastVerifyResult: VerificationResult | null = null
+  private terminalVisible = true
+  private isVerifying = false
+  private isResetting = false
+  private loadSeq = 0
+  private stepRenderSeq = 0
+  private unsubscribeVm: (() => void) | null = null
+  private mounted = false
+
+  // DOM refs
+  private titleEl!: HTMLElement
+  private modeBadgeEl!: HTMLElement
+  private quickSendToggle!: HTMLInputElement
+  private toggleTerminalBtn!: HTMLButtonElement
+  private splitContainer!: HTMLDivElement
+  private leftPane!: HTMLDivElement
+  private resizerEl!: HTMLDivElement
+  private rightPane!: HTMLDivElement
+  private stepperEl!: HTMLDivElement
+  private stepHeadingEl!: HTMLElement
+  private markdownEl!: HTMLDivElement
+  private verifyCardEl!: HTMLDivElement
+  private prevBtn!: HTMLButtonElement
+  private nextBtn!: HTMLButtonElement
+  private terminalSlot!: HTMLDivElement
+  private statusDot!: HTMLSpanElement
+  private statusText!: HTMLSpanElement
+  private progressBar!: HTMLDivElement
+
+  constructor(
+    private router: HashRouter,
+    private vm: VmEngine,
+    private bridge: VmBridge,
+    private terminal: TerminalController,
+    private storage: AppStorage,
+    private drawer: CheatSheetDrawer,
+  ) {
+    this.root = document.createElement('section')
+    this.root.className = 'workspace-view'
+    this.buildShell()
+    this.bindEvents()
+    this.bindSplitter()
+  }
+
+  private buildShell(): void {
+    this.root.innerHTML = `
+      <div class="ws-toolbar">
+        <div class="ws-toolbar-left">
+          <button type="button" class="btn-ghost compact" data-action="back-course">← 返回目录</button>
+          <span class="ws-divider"></span>
+          <h1 class="ws-title" id="ws-scenario-title">加载中…</h1>
+          <span class="mode-badge" id="ws-mode-badge"></span>
+        </div>
+        <div class="ws-toolbar-right">
+          <label class="switch-label" title="开启后命令块显示「▶ 执行」按钮，可一键发送到终端；关闭时锻炼手敲肌肉记忆">
+            <input type="checkbox" id="ws-quicksend-toggle" />
+            <span>允许一键执行</span>
+          </label>
+          <button type="button" class="btn-subtle" id="ws-toggle-terminal" data-action="toggle-terminal">隐藏终端</button>
+        </div>
+      </div>
+
+      <div class="ws-split" id="ws-split">
+        <div class="ws-pane ws-left" id="ws-left-pane">
+          <div class="ws-stepper" id="ws-stepper" role="tablist" aria-label="步骤目录"></div>
+          <div class="ws-scroll" id="ws-left-scroll">
+            <div class="ws-step-header">
+              <span class="ws-step-eyebrow" id="ws-step-eyebrow">步骤 1 / 1</span>
+              <h2 class="ws-step-title" id="ws-step-title">正在加载…</h2>
+            </div>
+            <article class="markdown-body" id="ws-markdown"></article>
+            <div class="verify-card" id="ws-verify-card"></div>
+          </div>
+          <footer class="ws-step-footer">
+            <button type="button" class="btn-secondary" id="ws-prev-btn" data-action="prev-step">← 上一步</button>
+            <button type="button" class="btn-primary" id="ws-next-btn" data-action="next-step">下一步 →</button>
+          </footer>
+        </div>
+
+        <div class="ws-resizer" id="ws-resizer" role="separator" aria-orientation="vertical" title="拖动调整左右宽度"></div>
+
+        <div class="ws-pane ws-right" id="ws-right-pane">
+          <div class="term-toolbar">
+            <div class="vm-status-indicator">
+              <span class="status-dot" id="ws-status-dot"></span>
+              <span id="ws-status-text">等待启动…</span>
+            </div>
+            <div class="term-controls">
+              <button type="button" class="icon-btn" data-action="font-dec" title="缩小终端字号">A-</button>
+              <button type="button" class="icon-btn" data-action="font-inc" title="放大终端字号">A+</button>
+              <button type="button" class="icon-btn" data-action="sync-size" title="同步 Linux TTY 行列尺寸 (stty)">同步尺寸</button>
+              <button type="button" class="icon-btn" data-action="clear-term" title="清空终端屏幕">清屏</button>
+              <button type="button" class="icon-btn" data-action="open-cheatsheet" title="查看 BusyBox 差异与命令速查">速查</button>
+              <button type="button" class="btn-outline compact" data-action="reset-env" title="重置虚拟机并重新初始化本关实验文件">↺ 重置</button>
+            </div>
+          </div>
+          <div class="vm-progress-track"><div class="vm-progress-fill" id="ws-progress"></div></div>
+          <div class="ws-terminal-slot" id="ws-terminal-slot"></div>
+        </div>
+      </div>
+    `
+
+    this.titleEl = this.root.querySelector('#ws-scenario-title') as HTMLElement
+    this.modeBadgeEl = this.root.querySelector('#ws-mode-badge') as HTMLElement
+    this.quickSendToggle = this.root.querySelector('#ws-quicksend-toggle') as HTMLInputElement
+    this.toggleTerminalBtn = this.root.querySelector('#ws-toggle-terminal') as HTMLButtonElement
+    this.splitContainer = this.root.querySelector('#ws-split') as HTMLDivElement
+    this.leftPane = this.root.querySelector('#ws-left-pane') as HTMLDivElement
+    this.resizerEl = this.root.querySelector('#ws-resizer') as HTMLDivElement
+    this.rightPane = this.root.querySelector('#ws-right-pane') as HTMLDivElement
+    this.stepperEl = this.root.querySelector('#ws-stepper') as HTMLDivElement
+    this.stepHeadingEl = this.root.querySelector('#ws-step-title') as HTMLElement
+    this.markdownEl = this.root.querySelector('#ws-markdown') as HTMLDivElement
+    this.verifyCardEl = this.root.querySelector('#ws-verify-card') as HTMLDivElement
+    this.prevBtn = this.root.querySelector('#ws-prev-btn') as HTMLButtonElement
+    this.nextBtn = this.root.querySelector('#ws-next-btn') as HTMLButtonElement
+    this.terminalSlot = this.root.querySelector('#ws-terminal-slot') as HTMLDivElement
+    this.statusDot = this.root.querySelector('#ws-status-dot') as HTMLSpanElement
+    this.statusText = this.root.querySelector('#ws-status-text') as HTMLSpanElement
+    this.progressBar = this.root.querySelector('#ws-progress') as HTMLDivElement
+  }
+
+  private bindEvents(): void {
+    this.quickSendToggle.addEventListener('change', () => {
+      const enabled = this.quickSendToggle.checked
+      this.storage.updatePreferences({ allowQuickSend: enabled })
+      showToast(
+        enabled ? '已开启演示模式：可点击命令块「▶ 执行」一键发送到终端' : '已切回手敲练习模式',
+        'info',
+        2000,
+      )
+      void this.renderCurrentStep(false)
+    })
+
+    this.root.addEventListener('click', async (e) => {
+      const target = e.target as HTMLElement
+
+      // 复制 / 一键执行命令
+      const cmdBtn = target.closest<HTMLElement>('[data-action="copy-cmd"], [data-action="run-cmd"]')
+      if (cmdBtn) {
+        const cmd = decodeDataAttr(cmdBtn.dataset.cmd)
+        if (!cmd) return
+        if (cmdBtn.dataset.action === 'copy-cmd') {
+          await copyToClipboard(cmd)
+        } else {
+          if (!this.terminalVisible) {
+            this.setTerminalVisible(true)
+            const targetContext = this.currentScenario ? `scenario:${this.currentScenario.id}` : null
+            const needsPrepare = targetContext !== this.vm.getActiveContextId()
+            await this.ensureTerminalAndVmReady(needsPrepare, this.loadSeq)
+          }
+          if (!this.vm.isReady()) {
+            showToast('虚拟机正在启动，请稍候 1 秒后再试', 'warn')
+            return
+          }
+          this.terminal.sendCommand(cmd)
+          showToast('命令已发送到右侧终端', 'success', 1400)
+        }
+        return
+      }
+
+      // 切换步骤标签
+      const stepTab = target.closest<HTMLElement>('[data-step-tab]')
+      if (stepTab) {
+        const idx = Number.parseInt(stepTab.dataset.stepTab || '0', 10)
+        if (Number.isFinite(idx)) {
+          await this.goToStep(idx)
+        }
+        return
+      }
+
+      const actionEl = target.closest<HTMLElement>('[data-action]')
+      if (!actionEl) return
+      const action = actionEl.dataset.action
+
+      switch (action) {
+        case 'back-course':
+          if (this.currentCourse) {
+            this.router.navigate({ view: 'course', courseId: this.currentCourse.id })
+          } else {
+            this.router.navigate({ view: 'home' })
+          }
+          break
+        case 'toggle-terminal':
+          this.setTerminalVisible(!this.terminalVisible)
+          if (this.terminalVisible) {
+            const targetContext = this.currentScenario ? `scenario:${this.currentScenario.id}` : null
+            const needsPrepare = targetContext !== this.vm.getActiveContextId()
+            await this.ensureTerminalAndVmReady(needsPrepare, this.loadSeq)
+          }
+          break
+        case 'prev-step':
+          if (this.currentStepIndex > 0) {
+            await this.goToStep(this.currentStepIndex - 1)
+          }
+          break
+        case 'next-step':
+          await this.handleNextAction()
+          break
+        case 'verify-step':
+          await this.handleVerifyStep()
+          break
+        case 'mark-step-done':
+          this.handleManualComplete()
+          break
+        case 'font-dec': {
+          const next = Math.max(12, this.terminal.getFontSize() - 1)
+          this.terminal.setFontSize(next)
+          this.storage.updatePreferences({ terminalFontSize: next })
+          break
+        }
+        case 'font-inc': {
+          const next = Math.min(20, this.terminal.getFontSize() + 1)
+          this.terminal.setFontSize(next)
+          this.storage.updatePreferences({ terminalFontSize: next })
+          break
+        }
+        case 'sync-size': {
+          this.terminal.fit()
+          const { rows, cols } = this.terminal.getDimensions()
+          const synced = await this.bridge.syncTerminalSize(rows, cols)
+          if (synced) {
+            showToast(`已同步 TTY 尺寸：${cols} × ${rows}`, 'success', 1600)
+          } else {
+            showToast('同步尺寸超时或虚拟机未就绪（若在 vi/top 中请先退出再试）', 'warn', 2200)
+          }
+          this.terminal.focus()
+          break
+        }
+        case 'clear-term':
+          this.terminal.clearScreen()
+          this.terminal.focus()
+          break
+        case 'open-cheatsheet':
+          this.drawer.open()
+          break
+        case 'reset-env':
+          await this.handleResetEnvironment()
+          break
+      }
+    })
+  }
+
+  private bindSplitter(): void {
+    let dragging = false
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (!dragging) return
+      const rect = this.splitContainer.getBoundingClientRect()
+      if (rect.width <= 0) return
+      const ratio = Math.max(0.28, Math.min(0.72, (e.clientX - rect.left) / rect.width))
+      this.applySplitRatio(ratio)
+    }
+
+    const onPointerUp = () => {
+      if (!dragging) return
+      dragging = false
+      this.resizerEl.classList.remove('dragging')
+      document.body.style.cursor = ''
+      document.body.style.userSelect = ''
+      const rect = this.splitContainer.getBoundingClientRect()
+      const leftWidth = this.leftPane.getBoundingClientRect().width
+      if (rect.width > 0) {
+        const ratio = Math.max(0.28, Math.min(0.72, leftWidth / rect.width))
+        this.storage.updatePreferences({ splitRatio: ratio })
+      }
+      this.terminal.fit()
+    }
+
+    this.resizerEl.addEventListener('pointerdown', (e) => {
+      e.preventDefault()
+      dragging = true
+      this.resizerEl.classList.add('dragging')
+      document.body.style.cursor = 'col-resize'
+      document.body.style.userSelect = 'none'
+    })
+
+    window.addEventListener('pointermove', onPointerMove)
+    window.addEventListener('pointerup', onPointerUp)
+    window.addEventListener('pointercancel', onPointerUp)
+    window.addEventListener('blur', onPointerUp)
+  }
+
+  private applySplitRatio(ratio: number): void {
+    const pct = `${(ratio * 100).toFixed(2)}%`
+    this.leftPane.style.flexBasis = pct
+  }
+
+  private setTerminalVisible(visible: boolean): void {
+    this.terminalVisible = visible
+    this.splitContainer.classList.toggle('reading-focus', !visible)
+    this.rightPane.classList.toggle('hidden', !visible)
+    this.resizerEl.classList.toggle('hidden', !visible)
+    this.toggleTerminalBtn.textContent = visible ? '隐藏终端' : '打开终端实验'
+    if (visible) {
+      this.applySplitRatio(this.storage.getPreferences().splitRatio)
+      window.requestAnimationFrame(() => this.terminal.fit())
+    }
+  }
+
+  private renderVmStatus(ev: VmStatusEvent): void {
+    this.statusText.textContent = ev.message
+    this.statusDot.className = `status-dot status-${ev.kind}`
+    if (ev.kind === 'loading' || ev.kind === 'booting' || ev.kind === 'resetting') {
+      this.progressBar.style.opacity = '1'
+      this.progressBar.style.width = `${ev.progress ?? 40}%`
+    } else {
+      this.progressBar.style.width = '100%'
+      this.progressBar.style.opacity = '0'
+    }
+  }
+
+  async mount(
+    container: HTMLElement,
+    courseId: string,
+    scenarioId: string,
+    initialStepIndex?: number,
+  ): Promise<void> {
+    const seq = ++this.loadSeq
+    container.innerHTML = ''
+    container.appendChild(this.root)
+    this.mounted = true
+
+    const prefs = this.storage.getPreferences()
+    this.quickSendToggle.checked = prefs.allowQuickSend
+    this.applySplitRatio(prefs.splitRatio)
+
+    this.unsubscribeVm?.()
+    this.unsubscribeVm = this.vm.subscribeStatus((ev) => this.renderVmStatus(ev))
+
+    this.titleEl.textContent = '正在加载关卡…'
+    this.markdownEl.innerHTML = `<div class="page-loading">正在读取教程内容…</div>`
+    this.verifyCardEl.innerHTML = ''
+    this.stepperEl.innerHTML = ''
+    this.lastVerifyResult = null
+
+    try {
+      const [meta, scenario] = await Promise.all([
+        courseRepository.findScenarioMeta(courseId, scenarioId),
+        courseRepository.getScenario(scenarioId),
+      ])
+      if (seq !== this.loadSeq || !this.mounted) return
+
+      this.currentCourse = meta?.course ?? null
+      this.currentSummary = meta?.scenario ?? {
+        id: scenarioId,
+        title: scenario.title,
+        description: scenario.description,
+        mode: 'partial',
+      }
+      this.currentScenario = scenario
+      const maxStep = Math.max(0, scenario.steps.length - 1)
+      this.currentStepIndex = Math.min(Math.max(0, initialStepIndex ?? 0), maxStep)
+
+      this.titleEl.textContent = this.currentSummary.title || scenario.title
+      const mode = this.currentSummary.mode
+      const modeInfo = MODE_META[mode]
+      this.modeBadgeEl.className = `mode-badge mode-${mode}`
+      this.modeBadgeEl.textContent = modeInfo.label
+      this.modeBadgeEl.title = modeInfo.description
+
+      // 阅读课默认进入专注阅读模式，不强占右侧半屏；实操课默认打开双栏终端
+      const shouldShowTerminal = mode !== 'reading'
+      this.setTerminalVisible(shouldShowTerminal)
+
+      if (this.currentCourse) {
+        this.storage.recordVisit(this.currentCourse.id, scenarioId, this.currentStepIndex)
+      }
+
+      await this.renderCurrentStep(true)
+      if (seq !== this.loadSeq || !this.mounted) return
+
+      if (shouldShowTerminal) {
+        const isDifferentContext = this.vm.getActiveContextId() !== `scenario:${scenarioId}`
+        await this.ensureTerminalAndVmReady(isDifferentContext, seq)
+      }
+    } catch (err) {
+      if (seq !== this.loadSeq) return
+      const msg = err instanceof Error ? err.message : String(err)
+      this.markdownEl.innerHTML = `<div class="error-panel">加载关卡失败：${escapeHtml(msg)}</div>`
+    }
+  }
+
+  unmount(): void {
+    this.mounted = false
+    this.unsubscribeVm?.()
+    this.unsubscribeVm = null
+  }
+
+  private async ensureTerminalAndVmReady(forceResetAndSetup: boolean, seq: number): Promise<void> {
+    if (!this.mounted || seq !== this.loadSeq) return
+    this.terminal.mount(this.terminalSlot)
+
+    const scenario = this.currentScenario
+    const wasReady = this.vm.isReady()
+
+    if (!wasReady) {
+      this.terminal.resetDisplay()
+      this.terminal.writeln('\x1b[36m[LinuxLab]\x1b[0m 正在启动本地真实 Linux 虚拟机（快照秒开）…\r\n')
+    }
+
+    try {
+      await this.vm.ensureBooted()
+      if (!this.mounted || seq !== this.loadSeq) return
+
+      if (wasReady && forceResetAndSetup) {
+        this.terminal.resetDisplay()
+        await this.vm.reset()
+        if (!this.mounted || seq !== this.loadSeq) return
+      }
+
+      if (!wasReady || forceResetAndSetup) {
+        this.bridge.tracker.clear()
+        this.terminal.fit()
+        const { rows, cols } = this.terminal.getDimensions()
+        const safeRows = Math.max(12, Math.min(200, Math.floor(rows)))
+        const safeCols = Math.max(40, Math.min(300, Math.floor(cols)))
+        const initCmd = scenario?.setupScript
+          ? `stty rows ${safeRows} cols ${safeCols} 2>/dev/null\n${scenario.setupScript}`
+          : `stty rows ${safeRows} cols ${safeCols} 2>/dev/null`
+
+        if (scenario?.setupScript) {
+          this.renderVmStatus({ kind: 'resetting', message: '正在初始化本关实验文件…', progress: 85 })
+        }
+        await this.bridge.runSetup(initCmd)
+        if (!this.mounted || seq !== this.loadSeq) return
+        this.renderVmStatus({ kind: 'ready', message: 'Linux 终端已就绪', progress: 100 })
+
+        if (scenario) {
+          this.vm.setActiveContextId(`scenario:${scenario.id}`)
+          this.terminal.writeln(
+            `\x1b[32m✓ 环境就绪\x1b[0m · 当前关卡：\x1b[1m${scenario.title}\x1b[0m${scenario.setupScript ? '（实验文件已自动初始化）' : ''}\r\n`,
+          )
+        }
+        this.vm.sendText('\n')
+      }
+
+      this.terminal.fit()
+    } catch (err) {
+      if (!this.mounted || seq !== this.loadSeq) return
+      const msg = err instanceof Error ? err.message : String(err)
+      this.terminal.writeln(`\r\n\x1b[31m[启动失败] ${msg}\x1b[0m`)
+      this.terminal.writeln('请确认 public/v86/ 下资源齐全，或访问 /?fresh=1（加在 # 之前）启用冷启动。')
+    }
+  }
+
+  private async handleResetEnvironment(): Promise<void> {
+    if (!this.currentScenario || this.isResetting) return
+    if (!this.vm.isReady()) {
+      showToast('虚拟机仍在启动中，请稍候…', 'warn')
+      return
+    }
+    const seq = this.loadSeq
+    const targetScenario = this.currentScenario
+    this.isResetting = true
+    try {
+      this.terminal.resetDisplay()
+      const ok = await this.vm.reset()
+      if (!this.mounted || seq !== this.loadSeq) return
+      if (!ok) {
+        showToast('环境重置失败，请刷新页面或访问 /?fresh=1', 'error')
+        return
+      }
+      this.bridge.tracker.clear()
+      const { rows, cols } = this.terminal.getDimensions()
+      const safeRows = Math.max(12, Math.min(200, Math.floor(rows)))
+      const safeCols = Math.max(40, Math.min(300, Math.floor(cols)))
+      const initCmd = targetScenario.setupScript
+        ? `stty rows ${safeRows} cols ${safeCols} 2>/dev/null\n${targetScenario.setupScript}`
+        : `stty rows ${safeRows} cols ${safeCols} 2>/dev/null`
+      await this.bridge.runSetup(initCmd)
+      if (!this.mounted || seq !== this.loadSeq) return
+      this.vm.setActiveContextId(`scenario:${targetScenario.id}`)
+      this.terminal.writeln('\x1b[32m✓ 虚拟机与本关实验环境已重置到初始状态\x1b[0m\r\n')
+      this.vm.sendText('\n')
+      this.terminal.focus()
+      showToast('环境已重置', 'success', 1600)
+    } finally {
+      this.isResetting = false
+    }
+  }
+
+  private async goToStep(index: number): Promise<void> {
+    if (!this.currentScenario) return
+    if (index < 0 || index >= this.currentScenario.steps.length) return
+    this.currentStepIndex = index
+    this.lastVerifyResult = null
+    if (this.currentCourse) {
+      this.storage.recordVisit(this.currentCourse.id, this.currentScenario.id, index)
+      this.router.navigate(
+        {
+          view: 'scenario',
+          courseId: this.currentCourse.id,
+          scenarioId: this.currentScenario.id,
+          stepIndex: index,
+        },
+        { replace: true, silent: true },
+      )
+    }
+    await this.renderCurrentStep(true)
+  }
+
+  private async renderCurrentStep(scrollTop: boolean): Promise<void> {
+    const scenario = this.currentScenario
+    const summary = this.currentSummary
+    if (!scenario || !summary) return
+
+    const step = scenario.steps[this.currentStepIndex]
+    if (!step) return
+    const renderSeq = ++this.stepRenderSeq
+    const mountSeq = this.loadSeq
+
+    this.renderStepper()
+
+    const eyebrow = this.root.querySelector('#ws-step-eyebrow')
+    if (eyebrow) {
+      eyebrow.textContent = `步骤 ${this.currentStepIndex + 1} / ${scenario.steps.length}`
+    }
+    this.stepHeadingEl.textContent = step.title
+
+    try {
+      const md = await courseRepository.getStepMarkdown(scenario.id, step.textPath)
+      if (!this.mounted || mountSeq !== this.loadSeq || renderSeq !== this.stepRenderSeq) return
+      const rendered = renderStepMarkdown(md, {
+        allowQuickSend: this.storage.getPreferences().allowQuickSend,
+        isReadingMode: summary.mode === 'reading',
+      })
+      this.currentExecCommands = rendered.execCommands
+      this.markdownEl.innerHTML = rendered.html
+    } catch (err) {
+      if (!this.mounted || mountSeq !== this.loadSeq || renderSeq !== this.stepRenderSeq) return
+      const msg = err instanceof Error ? err.message : String(err)
+      this.markdownEl.innerHTML = `<div class="error-panel">加载步骤内容失败：${escapeHtml(msg)}</div>`
+      this.currentExecCommands = []
+    }
+
+    this.renderVerifyCard()
+    this.updateFooterButtons()
+
+    if (scrollTop) {
+      const scrollEl = this.root.querySelector('#ws-left-scroll')
+      if (scrollEl) scrollEl.scrollTop = 0
+    }
+  }
+
+  private renderStepper(): void {
+    const scenario = this.currentScenario
+    if (!scenario) return
+    const doneSteps = new Set(this.storage.getCompletedSteps(scenario.id))
+
+    this.stepperEl.innerHTML = scenario.steps
+      .map((s, idx) => {
+        const active = idx === this.currentStepIndex
+        const done = doneSteps.has(idx)
+        return `
+          <button
+            type="button"
+            role="tab"
+            aria-selected="${active}"
+            class="step-pill ${active ? 'active' : ''} ${done ? 'done' : ''}"
+            data-step-tab="${idx}"
+            title="${escapeHtml(s.title)}"
+          >
+            <span class="step-pill-num">${done ? '✓' : idx + 1}</span>
+            <span class="step-pill-label">${escapeHtml(s.title)}</span>
+          </button>
+        `
+      })
+      .join('')
+  }
+
+  private resolveCurrentCheck(): StepCheckSpec | undefined {
+    const scenario = this.currentScenario
+    const summary = this.currentSummary
+    if (!scenario || !summary || summary.mode === 'reading') return undefined
+    const step = scenario.steps[this.currentStepIndex]
+    if (!step) return undefined
+    return step.check ?? deriveFallbackCheck(this.currentExecCommands)
+  }
+
+  private renderVerifyCard(): void {
+    const scenario = this.currentScenario
+    const summary = this.currentSummary
+    if (!scenario || !summary) return
+
+    const stepDone = this.storage.isStepCompleted(scenario.id, this.currentStepIndex)
+    const check = this.resolveCurrentCheck()
+
+    if (summary.mode === 'reading' || !check) {
+      this.verifyCardEl.innerHTML = `
+        <div class="verify-card-inner ${stepDone ? 'verified' : ''}">
+          <div class="verify-info">
+            <div class="verify-title">${stepDone ? '✓ 本步已完成学习' : '📖 本步学习确认'}</div>
+            <p class="verify-desc">${
+              summary.mode === 'reading'
+                ? '阅读理解核心原理与生产命令对照后，可标记本步完成以记录进度。'
+                : '理解本步说明并完成观察后，可标记本步完成进入下一步。'
+            }</p>
+          </div>
+          <div class="verify-actions">
+            <button type="button" class="${stepDone ? 'btn-secondary' : 'btn-primary'}" data-action="mark-step-done">
+              ${stepDone ? '✓ 已完成' : '标记本步已完成'}
+            </button>
+          </div>
+        </div>
+      `
+      return
+    }
+
+    const res = this.lastVerifyResult
+    const feedbackHtml = res
+      ? `<div class="verify-feedback verify-${res.passed ? 'pass' : res.status === 'timeout' ? 'warn' : 'fail'}">
+          <strong>${escapeHtml(res.message)}</strong>
+          ${res.hint && !res.passed ? `<p>${escapeHtml(res.hint)}</p>` : ''}
+        </div>`
+      : ''
+
+    this.verifyCardEl.innerHTML = `
+      <div class="verify-card-inner ${stepDone ? 'verified' : ''}">
+        <div class="verify-info">
+          <div class="verify-title">${stepDone ? '✓ 实操已验收通过' : '🎯 本步实操验收'}</div>
+          <p class="verify-desc">${escapeHtml(check.description)}</p>
+        </div>
+        <div class="verify-actions">
+          <button type="button" class="btn-primary" data-action="verify-step" ${this.isVerifying ? 'disabled' : ''}>
+            ${this.isVerifying ? '正在检测 VM 状态…' : stepDone ? '重新验证' : '验证本步'}
+          </button>
+          ${
+            !stepDone
+              ? `<button type="button" class="btn-ghost compact" data-action="mark-step-done" title="若已在外部环境练习，可手动标记完成">手动标记完成</button>`
+              : ''
+          }
+        </div>
+        ${feedbackHtml}
+      </div>
+    `
+  }
+
+  private async handleVerifyStep(): Promise<void> {
+    if (!this.currentScenario || this.isVerifying) return
+    const check = this.resolveCurrentCheck()
+    if (!check) return
+
+    const targetScenarioId = this.currentScenario.id
+    const targetStepIndex = this.currentStepIndex
+    const targetTotalSteps = this.currentScenario.steps.length
+    const mountSeq = this.loadSeq
+
+    if (!this.terminalVisible) {
+      this.setTerminalVisible(true)
+      const needsPrepare = this.vm.getActiveContextId() !== `scenario:${targetScenarioId}`
+      await this.ensureTerminalAndVmReady(needsPrepare, mountSeq)
+      if (!this.mounted || mountSeq !== this.loadSeq) return
+    }
+
+    this.isVerifying = true
+    this.renderVerifyCard()
+
+    try {
+      const result = await verifyStep(targetScenarioId, check, this.bridge)
+      const stillOnSameStep =
+        this.mounted &&
+        mountSeq === this.loadSeq &&
+        this.currentScenario?.id === targetScenarioId &&
+        this.currentStepIndex === targetStepIndex
+
+      if (result.passed) {
+        this.storage.markStepCompleted(targetScenarioId, targetStepIndex, targetTotalSteps)
+      }
+
+      if (!stillOnSameStep) return
+
+      this.lastVerifyResult = result
+      if (result.passed) {
+        this.renderStepper()
+        showToast('验收通过！', 'success', 1800)
+      } else {
+        showToast(result.status === 'timeout' ? '终端正忙，请先退回提示符' : '尚未达到验收条件', 'warn', 2200)
+      }
+    } finally {
+      this.isVerifying = false
+      if (
+        this.mounted &&
+        mountSeq === this.loadSeq &&
+        this.currentScenario?.id === targetScenarioId &&
+        this.currentStepIndex === targetStepIndex
+      ) {
+        this.renderVerifyCard()
+      }
+    }
+  }
+
+  private handleManualComplete(): void {
+    if (!this.currentScenario) return
+    this.storage.markStepCompleted(
+      this.currentScenario.id,
+      this.currentStepIndex,
+      this.currentScenario.steps.length,
+    )
+    this.lastVerifyResult = {
+      passed: true,
+      status: 'manual',
+      message: '已记录本步完成状态。',
+    }
+    this.renderStepper()
+    this.renderVerifyCard()
+    showToast('已标记本步完成', 'success', 1500)
+  }
+
+  private updateFooterButtons(): void {
+    const scenario = this.currentScenario
+    if (!scenario) return
+    const total = scenario.steps.length
+    const isLast = this.currentStepIndex >= total - 1
+    this.prevBtn.disabled = this.currentStepIndex === 0
+
+    if (!isLast) {
+      this.nextBtn.textContent = '下一步 →'
+    } else {
+      const nextScenario = this.findNextScenario()
+      this.nextBtn.textContent = nextScenario ? `下一关：${nextScenario.title} →` : '完成并返回目录 ✓'
+    }
+  }
+
+  private findNextScenario(): ScenarioSummary | undefined {
+    if (!this.currentCourse || !this.currentScenario) return undefined
+    const idx = this.currentCourse.scenarios.findIndex((s) => s.id === this.currentScenario!.id)
+    if (idx < 0 || idx + 1 >= this.currentCourse.scenarios.length) return undefined
+    return this.currentCourse.scenarios[idx + 1]
+  }
+
+  private async handleNextAction(): Promise<void> {
+    const scenario = this.currentScenario
+    if (!scenario) return
+    const isLast = this.currentStepIndex >= scenario.steps.length - 1
+    if (!isLast) {
+      await this.goToStep(this.currentStepIndex + 1)
+      return
+    }
+
+    // 处于最后一页时，若是阅读课自动记录完成
+    if (this.currentSummary?.mode === 'reading') {
+      this.storage.markScenarioCompleted(scenario.id, scenario.steps.length)
+    }
+
+    const nextScenario = this.findNextScenario()
+    if (nextScenario && this.currentCourse) {
+      this.router.navigate({
+        view: 'scenario',
+        courseId: this.currentCourse.id,
+        scenarioId: nextScenario.id,
+      })
+    } else if (this.currentCourse) {
+      showToast('恭喜完成本模块全部关卡！', 'success')
+      this.router.navigate({ view: 'course', courseId: this.currentCourse.id })
+    } else {
+      this.router.navigate({ view: 'home' })
+    }
+  }
+}

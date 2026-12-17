@@ -1,0 +1,12 @@
+{
+  "title": "17. 安全内核：SELinux 强制访问控制",
+  "description": "理解强制访问控制（MAC）与传统 DAC 的本质区别、安全上下文标签模型、Enforcing/Permissive 切换以及 AVC 拒绝日志排障思路。",
+  "details": {
+    "steps": [
+      {
+        "title": "强制访问控制 MAC vs DAC、安全上下文与排障思路",
+        "text": "step1.md"
+      }
+    ]
+  }
+}

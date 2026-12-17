@@ -1,0 +1,16 @@
+{
+  "title": "9. 安全审计：last 与 who",
+  "description": "服务器疑似被暴力破解或账号被盗用？深入 Linux 二进制登录审计数据库（wtmp / btmp / utmp），掌握 last / lastb / who / w 溯源分析与入侵应急清查清单。",
+  "details": {
+    "steps": [
+      {
+        "title": "二进制登录审计与暴力破解溯源 (last 与 lastb)",
+        "text": "step1.md"
+      },
+      {
+        "title": "在线会话排查 (who / w) 与入侵应急清查清单",
+        "text": "step2.md"
+      }
+    ]
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "title": "项目目录树构建与安全迁移综合实战",
+  "description": "面向真实工程迁移场景，综合演练隐藏文件与 Inode 目录巡检、权限化脚手架批量构建、cp -a 完整归档与 mv 原子切换，以及防误删安全清理规范。",
+  "details": {
+    "setup": "rm -rf /root/legacy_svc /root/deploy_v2\nmkdir -p /root/legacy_svc/conf /root/legacy_svc/scripts /root/legacy_svc/tmp\nprintf 'APP_SECRET=demo-token-2026\\nENV=legacy\\n' > /root/legacy_svc/.env\nprintf 'tmp/\\n*.cache\\n' > /root/legacy_svc/.gitignore\nprintf 'listen=8080\\nworkers=4\\n' > /root/legacy_svc/conf/app.conf\nprintf '#!/bin/sh\\necho \"service starting...\"\\n' > /root/legacy_svc/scripts/start.sh\nchmod 755 /root/legacy_svc/scripts/start.sh\nprintf 'stale-data\\n' > /root/legacy_svc/tmp/stale.cache\nprintf 'debug-trace\\n' > /root/legacy_svc/tmp/debug.tmp",
+    "steps": [
+      {
+        "title": "目录树巡检、隐藏文件与 Inode 视角",
+        "text": "step1.md",
+        "check": {
+          "description": "使用 ls -lai 与 ls -laR 巡检 /root/legacy_svc 目录树及隐藏文件 .env，并体验 cd - 往返切换",
+          "shell": "[ -d /root/legacy_svc ] && [ -f /root/legacy_svc/.env ]",
+          "commandPatterns": ["ls\\s+-[a-zA-Z]*a"],
+          "hint": "请执行 ls -lai /root/legacy_svc 和 ls -laR /root/legacy_svc 核查隐藏文件与目录结构。"
+        }
+      },
+      {
+        "title": "批量构建标准化项目脚手架",
+        "text": "step2.md",
+        "check": {
+          "description": "在 /root/deploy_v2 下构建 bin/conf/logs/backup 与 700 权限的 secrets 目录，并初始化 README.md 等占位文件",
+          "shell": "[ -d /root/deploy_v2/bin ] && [ -d /root/deploy_v2/conf ] && [ -d /root/deploy_v2/logs ] && [ -d /root/deploy_v2/backup ] && [ -d /root/deploy_v2/secrets ] && ls -ld /root/deploy_v2/secrets | grep -q '^drwx------' && [ -f /root/deploy_v2/README.md ]",
+          "commandPatterns": ["mkdir\\s+-p", "touch\\b"],
+          "hint": "请用 mkdir -p 创建 /root/deploy_v2 下子目录，用 mkdir -p -m 700 /root/deploy_v2/secrets 初始化私密目录，再 touch 创建 README.md 等文件。"
+        }
+      },
+      {
+        "title": "规范化复制归档与同分区原子重命名",
+        "text": "step3.md",
+        "check": {
+          "description": "用 cp -a 完整归档 legacy_svc（含隐藏文件 .env）到 backup，并通过 mv 原子切换配置文件为 /root/deploy_v2/conf/app.conf",
+          "shell": "[ -f /root/deploy_v2/backup/.env ] && [ -x /root/deploy_v2/backup/scripts/start.sh ] && [ -f /root/deploy_v2/conf/app.conf ] && [ ! -e /root/deploy_v2/conf/app.conf.staging ]",
+          "commandPatterns": ["cp\\b", "mv\\b"],
+          "hint": "请先执行 cp -a /root/legacy_svc/. /root/deploy_v2/backup/ 完整归档（包含隐藏文件），再将 app.conf.staging 用 mv 原子重命名为 /root/deploy_v2/conf/app.conf。"
+        }
+      },
+      {
+        "title": "安全清理策略与防误删红线",
+        "text": "step4.md",
+        "check": {
+          "description": "先清理临时文件并用 rmdir 删除空 tmp 目录，再安全移除已归档的旧目录 /root/legacy_svc（保留 /root/deploy_v2）",
+          "shell": "[ ! -e /root/legacy_svc ] && [ -d /root/deploy_v2/backup ] && [ -f /root/deploy_v2/conf/app.conf ]",
+          "commandPatterns": ["rmdir\\b", "rm\\b"],
+          "hint": "请先删除 /root/legacy_svc/tmp 下的临时文件并用 rmdir 移除空目录，再安全执行 rm -rf /root/legacy_svc。"
+        }
+      }
+    ]
+  }
+}

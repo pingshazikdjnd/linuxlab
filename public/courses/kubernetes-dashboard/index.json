@@ -1,0 +1,16 @@
+{
+  "title": "Kubernetes Dashboard 架构与 RBAC 安全鉴权",
+  "description": "深入理解 Kubernetes Dashboard 组件架构、RBAC 权限模型、Manifest 安全审计与生产访问边界。",
+  "details": {
+    "intro": {
+      "title": "Dashboard 架构与 RBAC 鉴权边界",
+      "text": "intro.md"
+    },
+    "steps": [
+      {
+        "title": "部署 Manifest 解析、ServiceAccount 令牌与安全访问方式",
+        "text": "step1.md"
+      }
+    ]
+  }
+}

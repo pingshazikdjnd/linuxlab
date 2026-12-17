@@ -1,0 +1,16 @@
+{
+  "title": "5. 进程透视镜：strace",
+  "description": "没有源代码如何诊断程序卡死或性能劣化？深入 ptrace 系统调用拦截原理，掌握 strace -c 无源码剖析、strace -p 在线附着与生产低开销替代方案。",
+  "details": {
+    "steps": [
+      {
+        "title": "基于 ptrace 的系统调用统计剖析 (strace -c)",
+        "text": "step1.md"
+      },
+      {
+        "title": "附着排查卡死进程 (strace -p) 与生产性能红线",
+        "text": "step2.md"
+      }
+    ]
+  }
+}
