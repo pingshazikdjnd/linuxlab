@@ -44,14 +44,14 @@ date "+日期: %Y-%m-%d | 星期: %A (周日=0: %w) | 年内第 %j 天 | 第 %W 
 
 ## 实操二：推算指定日期与反解 Epoch 时间戳
 
-BusyBox `date -d` 原生支持标准 `YYYY-MM-DD` 日期串与 `@<epoch>` 时间戳反解。下面推算 `2026-10-01` 是星期几与年内第几天、将 `1700000000` 秒反解为可读 UTC 时间，并保存校验记录到 `/root/time_lab/calendar_check.txt`：
+BusyBox 1.21 `date -d` 要求日期串携带时间部分（`YYYY-MM-DD HH:MM:SS`），同时也原生支持 `@<epoch>` 时间戳反解。下面推算 `2026-10-01 00:00:00` 是星期几与年内第几天、将 `1700000000` 秒反解为可读 UTC 时间，并保存校验记录到 `/root/time_lab/calendar_check.txt`：
 
 ```bash
 date -u -d "@1700000000" "+Epoch 1700000000 = %Y-%m-%d %H:%M:%S UTC (%A)"
 ```{{exec}}
 
 ```bash
-date -d "2026-10-01" "+%Y-%m-%d %A %j" > /root/time_lab/calendar_check.txt && cat /root/time_lab/calendar_check.txt
+date -d "2026-10-01 00:00:00" "+%Y-%m-%d %A %j" > /root/time_lab/calendar_check.txt && cat /root/time_lab/calendar_check.txt
 ```{{exec}}
 
 **预期输出与观察要点**：

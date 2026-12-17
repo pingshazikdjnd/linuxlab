@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildSetupPayload,
+  buildSetupPhases,
   buildSttyPayload,
   buildVerifyPayload,
   CommandInputTracker,
@@ -31,10 +32,16 @@ describe('VmBridge protocol & CommandInputTracker', () => {
     expect(parseVerifyOutput(`${payload}\r\n__LLB_V_7:FAIL:7__\r\n`, token)).toBe('fail')
   })
 
-  it('prevents setup sentinel from matching echoed command payload', () => {
+  it('prevents setup sentinel from matching echoed command payload and separates stty phases', () => {
     const token = '9'
     const payload = buildSetupPayload('touch /root/demo.txt', token)
     expect(payload.includes('__LLB_SETUP_9__')).toBe(false)
+
+    const phases = buildSetupPhases('touch /root/demo.txt', token)
+    expect(phases.muteCmd).toContain('stty -echo')
+    expect(phases.bodyCmd).toContain('touch /root/demo.txt')
+    expect(phases.unmuteCmd).toContain('stty echo')
+    expect(phases.sentinelCmd).not.toContain('__LLB_SETUP_9__')
   })
 
   it('builds stty sync payload without cd /root', () => {

@@ -21,8 +21,8 @@
         "check": {
           "description": "使用包含 -l 与 -a 选项的 ls 查看目录详情与隐藏文件",
           "commandPatterns": [
-            "(?:^|[;&|\\s])ls\\s+-[a-zA-Z]*a",
-            "(?:^|[;&|\\s])ls\\s+-[a-zA-Z]*l"
+            "(?:^|[;&|\\s])ls\\b.*\\s-[a-zA-Z]*a",
+            "(?:^|[;&|\\s])ls\\b.*\\s-[a-zA-Z]*l"
           ],
           "hint": "请在右侧终端执行 ls -la /root/lab_nav/configs，观察隐藏文件 .env 与详细属性列。"
         }

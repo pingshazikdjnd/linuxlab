@@ -73,6 +73,7 @@ const ALLOWED_ATTRS: Record<string, ReadonlySet<string>> = {
 function isSafeUrl(raw: string): boolean {
   const normalized = raw.replace(/[\u0000-\u0020]+/g, '').toLowerCase()
   if (!normalized) return true
+  if (normalized.startsWith('//')) return false
   if (
     normalized.startsWith('http://') ||
     normalized.startsWith('https://') ||
@@ -144,10 +145,12 @@ function sanitizeDomTree(root: ParentNode): void {
 }
 
 function sanitizeHtml(html: string): string {
-  // 预处理闭合与未闭合的 <svg>，防止未闭合的 <svg/onload=...> 进入 HTML5 foreign-content 吞并后续 <details>
+  // 预处理闭合与未闭合的 <svg>/<math>，防止其进入 HTML5 foreign-content 模式吞并后续 <details>
   const preCleaned = html
     .replace(/<svg\b[\s\S]*?<\/svg>/gi, '')
     .replace(/<svg\b[^>]*>/gi, '')
+    .replace(/<math\b[\s\S]*?<\/math>/gi, '')
+    .replace(/<math\b[^>]*>/gi, '')
 
   if (typeof DOMParser !== 'undefined') {
     const doc = new DOMParser().parseFromString(`<body>${preCleaned}</body>`, 'text/html')
@@ -155,7 +158,7 @@ function sanitizeHtml(html: string): string {
     return doc.body.innerHTML
   }
   return preCleaned
-    .replace(/<(script|iframe|svg|object|embed|style)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<(script|iframe|svg|math|object|embed|style)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
     .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
 }
 
@@ -200,10 +203,11 @@ export function renderStepMarkdown(
 ): RenderedStepContent {
   const execCommands: string[] = []
   const placeholders = new Map<string, string>()
+  const nonce = Math.random().toString(36).slice(2, 10)
   let placeholderSeq = 0
 
   const createPlaceholder = (html: string): string => {
-    const key = `@@LLB_BLOCK_${++placeholderSeq}@@`
+    const key = `@@LLB_${nonce}_${++placeholderSeq}@@`
     placeholders.set(key, html)
     return key
   }
@@ -273,12 +277,11 @@ export function renderStepMarkdown(
 
   let rendered = markedInstance.parse(processed) as string
 
-  // 4. 先对 Markdown 正文做白名单 DOM 清洗 + Callout 增强，再以函数替换还原占位符（彻底规避 $$ / $& 替换转义）
+  // 4. 先对 Markdown 正文做白名单 DOM 清洗 + Callout 增强，再以单次全局正则还原带随机 nonce 的占位符（规避 $$ 转义与序贯占位符碰撞）
   rendered = enhanceCallouts(sanitizeHtml(rendered))
-  for (const [key, fragment] of placeholders) {
-    rendered = rendered
-      .replace(`<p>${key}</p>`, () => fragment)
-      .replace(key, () => fragment)
+  if (placeholders.size > 0) {
+    const restoreRe = new RegExp(`(?:<p>)?(@@LLB_${nonce}_\\d+@@)(?:</p>)?`, 'g')
+    rendered = rendered.replace(restoreRe, (full, key: string) => placeholders.get(key) ?? full)
   }
 
   return {

@@ -99,6 +99,7 @@ export class SandboxView {
   private unsubscribeVm: (() => void) | null = null
   private mounted = false
   private isBusy = false
+  private loadSeq = 0
 
   constructor(
     private vm: VmEngine,
@@ -197,10 +198,11 @@ export class SandboxView {
         this.terminal.setFontSize(next)
         this.storage.updatePreferences({ terminalFontSize: next })
       } else if (action === 'sync-size') {
+        const seq = this.loadSeq
         this.terminal.fit()
         const { rows, cols } = this.terminal.getDimensions()
         const synced = await this.bridge.syncTerminalSize(rows, cols)
-        if (!this.mounted) return
+        if (!this.mounted || seq !== this.loadSeq) return
         if (synced) {
           showToast(`已同步 TTY 尺寸：${cols} × ${rows}`, 'success', 1600)
         } else {
@@ -212,21 +214,22 @@ export class SandboxView {
         this.terminal.focus()
       } else if (action === 'reset-vm') {
         if (this.isBusy) return
+        const seq = this.loadSeq
         this.isBusy = true
         try {
           this.terminal.resetDisplay()
           const ok = await this.vm.reset()
-          if (!this.mounted) return
+          if (!this.mounted || seq !== this.loadSeq) return
           if (ok) {
             this.vm.setActiveContextId('sandbox')
             const { rows, cols } = this.terminal.getDimensions()
             await this.bridge.syncTerminalSize(rows, cols)
-            if (!this.mounted) return
+            if (!this.mounted || seq !== this.loadSeq) return
             this.vm.sendText('\n')
             this.terminal.focus()
             showToast('Linux 沙盒已恢复到干净初始状态', 'success')
           } else {
-            showToast('环境重置失败，请刷新页面或访问 /?fresh=1', 'error')
+            showToast('环境重置失败，请刷新页面或使用 ?fresh=1 冷启动', 'error')
           }
         } finally {
           this.isBusy = false
@@ -250,6 +253,7 @@ export class SandboxView {
   }
 
   async mount(container: HTMLElement): Promise<void> {
+    const seq = ++this.loadSeq
     container.innerHTML = ''
     container.appendChild(this.root)
     this.mounted = true
@@ -258,35 +262,36 @@ export class SandboxView {
     this.unsubscribeVm?.()
     this.unsubscribeVm = this.vm.subscribeStatus((ev) => this.renderStatus(ev))
 
-    const wasReady = this.vm.isReady()
-    if (!wasReady) {
+    const hadEmulator = this.vm.hasEmulator()
+    if (!hadEmulator) {
       this.terminal.resetDisplay()
       this.terminal.writeln('\x1b[36m[LinuxLab]\x1b[0m 正在启动本地真实 Linux 虚拟机（快照秒级恢复）…\r\n')
     }
 
     try {
       await this.vm.ensureBooted()
-      if (!this.mounted) return
+      if (!this.mounted || seq !== this.loadSeq) return
       this.terminal.fit()
-      if (!wasReady || this.vm.getActiveContextId() !== 'sandbox') {
-        if (wasReady && this.vm.getActiveContextId() !== null) {
+      if (!hadEmulator || this.vm.getActiveContextId() !== 'sandbox') {
+        if (hadEmulator && this.vm.getActiveContextId() !== null) {
           this.terminal.resetDisplay()
-          await this.vm.reset()
-          if (!this.mounted) return
+          const resetOk = await this.vm.reset()
+          if (!this.mounted || seq !== this.loadSeq) return
+          if (!resetOk) return
         }
         const { rows, cols } = this.terminal.getDimensions()
         await this.bridge.syncTerminalSize(rows, cols)
-        if (!this.mounted) return
+        if (!this.mounted || seq !== this.loadSeq) return
         this.vm.setActiveContextId('sandbox')
         this.terminal.writeln('\x1b[32m✓ 沙盒已就绪\x1b[0m — 可直接输入 Linux 命令，或点击上方按钮一键生成练习数据。\r\n')
         this.vm.sendText('\n')
       }
       this.terminal.focus()
     } catch (err) {
-      if (!this.mounted) return
+      if (!this.mounted || seq !== this.loadSeq) return
       const msg = err instanceof Error ? err.message : String(err)
       this.terminal.writeln(`\r\n\x1b[31m[启动失败] ${msg}\x1b[0m`)
-      this.terminal.writeln('可尝试访问 /?fresh=1（加在 # 之前）启用冷启动模式。')
+      this.terminal.writeln('可尝试在当前地址的 # 之前加上 ?fresh=1 启用冷启动模式。')
     }
   }
 

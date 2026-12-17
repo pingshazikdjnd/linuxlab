@@ -23,7 +23,7 @@
         "check": {
           "description": "使用 netstat -tuln 查看监听端口，并读取 /proc/net/tcp 验证内核套接字状态",
           "commandPatterns": [
-            "(?:^|[;&|\\s])netstat\\s+-[a-zA-Z]*t[a-zA-Z]*",
+            "(?:^|[;&|\\s])netstat\\b.*\\s-[a-zA-Z]*t",
             "/proc/net/tcp"
           ],
           "hint": "请先执行 netstat -tuln 以及 cat /proc/net/tcp 观察本机 8080/5353 监听端口与内核状态码 0A。"

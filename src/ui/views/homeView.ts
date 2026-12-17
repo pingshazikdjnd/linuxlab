@@ -88,6 +88,16 @@ export class HomeView {
       }
     })
 
+    this.root.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return
+      const target = e.target as HTMLElement
+      const interactiveCard = target.closest<HTMLElement>('[data-open-scenario], [data-open-course]')
+      if (interactiveCard) {
+        e.preventDefault()
+        interactiveCard.click()
+      }
+    })
+
     this.root.addEventListener('input', (e) => {
       const target = e.target as HTMLElement
       if (target.id === 'home-search-input') {
@@ -213,6 +223,7 @@ export class HomeView {
               type="search"
               id="home-search-input"
               class="search-input"
+              aria-label="搜索课程、命令或关卡"
               value="${escapeHtml(this.query)}"
               placeholder="搜索命令、主题或关卡（如 awk、tar、权限、磁盘、git、grep）…"
             />
@@ -293,7 +304,7 @@ export class HomeView {
               const done = completedSet.has(scenario.id)
               const modeInfo = MODE_META[scenario.mode]
               return `
-                <article class="scenario-row ${done ? 'is-done' : ''}" data-open-scenario="${escapeHtml(scenario.id)}" data-course-id="${escapeHtml(course.id)}">
+                <article class="scenario-row ${done ? 'is-done' : ''}" role="button" tabindex="0" data-open-scenario="${escapeHtml(scenario.id)}" data-course-id="${escapeHtml(course.id)}">
                   <div class="scenario-row-main">
                     <div class="scenario-row-meta">
                       <span class="course-crumb">${escapeHtml(course.title)}</span>
@@ -339,7 +350,7 @@ export class HomeView {
             const reading = visibleScenarios.filter((s) => s.mode === 'reading').length
 
             return `
-              <article class="course-card" data-open-course="${escapeHtml(course.id)}">
+              <article class="course-card" role="button" tabindex="0" data-open-course="${escapeHtml(course.id)}">
                 <div class="course-card-top">
                   <span class="diff-badge diff-${course.difficulty}">${DIFFICULTY_LABEL[course.difficulty]}</span>
                   <span class="course-count">${visibleScenarios.length} 关</span>

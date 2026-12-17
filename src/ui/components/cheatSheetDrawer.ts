@@ -44,7 +44,7 @@ export class CheatSheetDrawer {
           <button type="button" class="icon-btn" data-action="close-drawer" title="关闭 (Esc)">✕</button>
         </div>
         <div class="drawer-controls">
-          <input type="search" class="search-input" id="cheatsheet-search" placeholder="搜索命令、场景或报错（如 tar / find / free / history）…" />
+          <input type="search" class="search-input" id="cheatsheet-search" aria-label="搜索 Linux 命令与 BusyBox 差异写法" placeholder="搜索命令、场景或报错（如 tar / find / free / history）…" />
           <div class="drawer-status-filters">
             <button type="button" class="pill-btn active" data-status="all">全部 (${CHEAT_SHEET_ITEMS.length})</button>
             <button type="button" class="pill-btn" data-status="supported">直接可用</button>
@@ -107,14 +107,20 @@ export class CheatSheetDrawer {
 
     this.searchInput.addEventListener('input', () => this.renderList())
 
-    window.addEventListener('keydown', (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault()
-        this.toggle()
-      } else if (e.key === 'Escape' && this.isOpen) {
-        this.close()
-      }
-    })
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+          e.preventDefault()
+          e.stopPropagation()
+          this.toggle()
+        } else if (e.key === 'Escape' && this.isOpen) {
+          e.preventDefault()
+          this.close()
+        }
+      },
+      { capture: true },
+    )
   }
 
   private filterItems(): readonly CheatSheetItem[] {

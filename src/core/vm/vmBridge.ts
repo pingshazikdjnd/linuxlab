@@ -105,10 +105,27 @@ export class CommandInputTracker {
   }
 }
 
+export interface SetupPhases {
+  muteCmd: string
+  bodyCmd: string
+  unmuteCmd: string
+  sentinelCmd: string
+}
+
+export function buildSetupPhases(script: string, token: string): SetupPhases {
+  const normalized = script.replace(/\r\n/g, '\n').trim()
+  return {
+    muteCmd: 'stty -echo 2>/dev/null\n',
+    bodyCmd: `${normalized}\ncd /root\n`,
+    unmuteCmd: 'stty echo 2>/dev/null\n',
+    sentinelCmd: `printf '\\n__LLB_SETUP_%s__\\n' '${token}'\n`,
+  }
+}
+
 export function buildSetupPayload(script: string, token: string): string {
   // 拆行先让 stty -echo 立即生效，顶层直接执行 heredoc，再用拆分 printf 输出防回显误匹配的哨兵
-  const normalized = script.replace(/\r\n/g, '\n').trim()
-  return `stty -echo 2>/dev/null\n${normalized}\ncd /root\nstty echo 2>/dev/null\nprintf '\\n__LLB_SETUP_%s__\\n' '${token}'\n`
+  const p = buildSetupPhases(script, token)
+  return `${p.muteCmd}${p.bodyCmd}${p.unmuteCmd}${p.sentinelCmd}`
 }
 
 export function buildSttyPayload(rows: number, cols: number, token: string): string {
@@ -157,7 +174,7 @@ export class VmBridge {
   }
 
   private async waitForMarker(
-    payload: string,
+    sendAction: (signal: { cancelled: boolean }) => Promise<void>,
     expectedMarker: string,
     timeoutMs: number,
     restoreEchoOnTimeout: boolean,
@@ -200,24 +217,52 @@ export class VmBridge {
           }
         })
 
-        void this.sendChunked(payload, signal)
+        void sendAction(signal)
       })
     })
+  }
+
+  private async delayCancellable(ms: number, signal: { cancelled: boolean }): Promise<void> {
+    if (signal.cancelled) return
+    await new Promise((r) => window.setTimeout(r, ms))
   }
 
   async runSetup(script: string, timeoutMs = 8000): Promise<boolean> {
     if (!script.trim()) return false
     const token = String(++this.seq)
     const expectedMarker = `__LLB_SETUP_${token}__`
-    const payload = buildSetupPayload(script, token)
-    return this.waitForMarker(payload, expectedMarker, timeoutMs, true)
+    const phases = buildSetupPhases(script, token)
+
+    // 分阶段隔离 stty termios 切换与主体/哨兵写入，消除实测 20% 的串口丢哨兵竞态
+    return this.waitForMarker(
+      async (signal) => {
+        if (signal.cancelled) return
+        this.vm.sendText(phases.muteCmd)
+        await this.delayCancellable(55, signal)
+        await this.sendChunked(phases.bodyCmd, signal)
+        await this.delayCancellable(25, signal)
+        if (signal.cancelled) return
+        this.vm.sendText(phases.unmuteCmd)
+        await this.delayCancellable(35, signal)
+        if (signal.cancelled) return
+        this.vm.sendText(phases.sentinelCmd)
+      },
+      expectedMarker,
+      timeoutMs,
+      true,
+    )
   }
 
   async syncTerminalSize(rows: number, cols: number, timeoutMs = 1800): Promise<boolean> {
     const token = String(++this.seq)
     const expectedMarker = `__LLB_STTY_${token}__`
     const payload = buildSttyPayload(rows, cols, token)
-    return this.waitForMarker(payload, expectedMarker, timeoutMs, false)
+    return this.waitForMarker(
+      (signal) => this.sendChunked(payload, signal),
+      expectedMarker,
+      timeoutMs,
+      false,
+    )
   }
 
   async runShellCheck(shellCommand: string, timeoutMs = 3200): Promise<ShellProbeResult> {

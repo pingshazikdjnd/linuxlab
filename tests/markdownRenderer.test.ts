@@ -93,4 +93,27 @@ describe('renderStepMarkdown', () => {
     expect(res.html).toContain('正常正文段落')
     expect(res.html).toContain('exec-card')
   })
+
+  it('prevents placeholder collisions across consecutive blocks, strips unclosed math, and blocks protocol-relative URLs', () => {
+    const md = [
+      '<math><a href="//evil.example/x">phish</a>',
+      '',
+      '<details><summary>ok</summary>safe</details>',
+      '',
+      '```bash',
+      'echo "@@LLB_BLOCK_2@@"',
+      '```',
+      '',
+      '```bash',
+      'echo "second"',
+      '```{{exec}}',
+    ].join('\n')
+
+    const res = renderStepMarkdown(md, { allowQuickSend: false })
+    expect(res.html).toContain('<details>')
+    expect(res.html).not.toContain('<math')
+    expect(res.html).not.toContain('//evil.example')
+    expect(res.html).toContain('@@LLB_BLOCK_2@@')
+    expect(res.html).toContain('echo &quot;second&quot;')
+  })
 })

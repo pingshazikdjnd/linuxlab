@@ -2,7 +2,7 @@
   "title": "2. 磁盘爆满：存储排查",
   "description": "线上服务报 No space left on device 崩溃？掌握 Block 空间与 Inode 索引节点双故障模型，快速定位并安全清理磁盘空间大户。",
   "details": {
-    "setup": "rm -rf /root/disk_lab && mkdir -p /root/disk_lab/logs /root/disk_lab/cache /root/disk_lab/tmp && dd if=/dev/zero of=/root/disk_lab/logs/app-error.log bs=1024 count=512 2>/dev/null && dd if=/dev/zero of=/root/disk_lab/cache/session.dat bs=1024 count=192 2>/dev/null && dd if=/dev/zero of=/root/disk_lab/tmp/dump.tmp bs=1024 count=64 2>/dev/null && echo 'disk troubleshooting lab' > /root/disk_lab/README.txt",
+    "setup": "rm -rf /root/disk_lab && mkdir -p /root/disk_lab/logs /root/disk_lab/cache /root/disk_lab/tmp && dd if=/dev/zero of=/root/disk_lab/logs/app-error.log bs=1024 count=256 2>/dev/null && dd if=/dev/zero of=/root/disk_lab/cache/session.dat bs=1024 count=96 2>/dev/null && dd if=/dev/zero of=/root/disk_lab/tmp/dump.tmp bs=1024 count=32 2>/dev/null && echo 'disk troubleshooting lab' > /root/disk_lab/README.txt",
     "steps": [
       {
         "title": "挂载点容量排查：df -h 与双故障模型",

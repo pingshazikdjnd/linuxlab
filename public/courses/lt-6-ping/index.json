@@ -2,6 +2,7 @@
   "title": "6. 网络诊断 1：ping 与连通性排查",
   "description": "网络不通先别慌！从本机协议栈回环自检出发，深入 ICMP Echo 协议、RTT/抖动/TTL 判读，并掌握生产跨网段 traceroute 与 MTR 排障心法。",
   "details": {
+    "setup": "ip addr add 127.0.0.1/8 dev lo 2>/dev/null || true\nip link set lo up",
     "steps": [
       {
         "title": "ICMP 协议栈回环实操与跨网段路径排障",

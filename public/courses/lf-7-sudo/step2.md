@@ -63,4 +63,6 @@ uid=1000(newbie) gid=1000(newbie) groups=1000(newbie)
 uid=1000(newbie) gid=1000(newbie) groups=1000(newbie)
 ~~~
 
-对照两次 `pwd` 的结果一目了然：不带 `-` 时工作目录仍停留在 `/root`，加上 `-` 后切到了 `/home/newbie`，而且新生成的 `/tmp/newbie_task.ok` 属主与属组确确实实是 `newbie`——这与生产中用 `sudo -iu newbie <cmd>` 以指定业务身份运行任务完全同源。
+对照两次输出可见：不带 `-` 时保留原环境，加上 `-` 后按登录 Shell 流程执行，而且新生成的 `/tmp/newbie_task.ok` 属主与属组确确实实是 `newbie`——这与生产中用 `sudo -iu newbie <cmd>` 以指定业务身份运行任务完全同源。
+
+> ⚠️ **本镜像 `/etc/profile` 说明**：当前精简 Buildroot 镜像的 `/etc/profile` 默认写了 `mount -a` 和 `HOME='/root/'`，因此 `su - newbie` 可能会打印 `mount: you must be root` 或 `can't cd to /root/` 提示，这属于该极简镜像启动脚本特性，不影响 `uid=1000(newbie)` 身份切换与文件属主验证；在标准 GNU/Linux 服务器上，`su - newbie` 会干净进入 `/home/newbie`。

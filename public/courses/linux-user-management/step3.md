@@ -18,12 +18,13 @@ su -c 'echo "non-login: user=$(whoami) pwd=$(pwd) home=$HOME"' devops
 ```{{exec}}
 
 ```bash
-su -c 'echo "login(-):  user=$(whoami) pwd=$(pwd) home=$HOME"' - devops
+su - devops -c 'echo "login(-):  user=$(whoami) pwd=$(pwd) home=$HOME"'
 ```{{exec}}
 
 **预期输出与观察要点**：
 - 第一条（无 `-`）：`user=devops`，但 **`pwd=/root`**——仍然滞留在 `root` 的工作目录中；
-- 第二条（带 `-`）：`user=devops`，且 **`pwd=/home/devops`、`home=/home/devops`**，彻底进入目标用户的干净登录环境！
+- 第二条（带 `-`）：登录模式会加载目标用户的登录配置并重设身份环境（`user=devops`）。
+- > ⚠️ **本镜像 `/etc/profile` 说明**：本精简镜像默认 `/etc/profile` 中硬编码了 `mount -a` 与 `HOME='/root/'`，因此执行 `su - devops` 时屏幕上可能伴随 `mount: you must be root` 或 `can't cd to /root/` 提示并保留 `HOME=/root/`；而在标准生产 Linux 发行版（Debian/Ubuntu/RHEL）上，`su - devops` 会干净地切换到 `pwd=/home/devops` 且 `home=/home/devops`。
 
 ## 实操二：交互式切换进 `devops` 会话再安全退回 `root`
 

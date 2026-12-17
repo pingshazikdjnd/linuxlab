@@ -50,7 +50,7 @@ touch "/root/time_lab/deploy_$(date -u +%Y%m%d_%H%M%S).log" && ls -l /root/time_
 **预期输出与观察要点**：
 - `/root/time_lab/` 下出现形如 `deploy_2026xxxx_xxxxxx.log` 的文件，文件名按 `YYYYMMDD_HHMMSS` 排列时，**字典序与时间先后顺序完全一致**，方便后续 `ls` 或 `sort` 检索。
 
-> 💡 **GNU/Linux 生产环境对照**：GNU Coreutils 的 `date` 还支持纳秒级时间戳 `date +%s%N`、自然语言相对日期推算（如 `date -d "yesterday" +%F`、`date -d "+7 days"`），以及 systemd 发行版专用的 `timedatectl status` 查看时区与 NTP 同步状态。本机 BusyBox `date` 不支持英文自然语言相对偏移，仅支持 `YYYY-MM-DD`、`YYYY-MM-DD HH:MM:SS` 和 `@epoch` 输入格式。
+> 💡 **GNU/Linux 生产环境对照**：GNU Coreutils 的 `date` 还支持纳秒级时间戳 `date +%s%N`、自然语言相对日期推算（如 `date -d "yesterday" +%F`、`date -d "+7 days"`），以及 systemd 发行版专用的 `timedatectl status` 查看时区与 NTP 同步状态。本机 BusyBox 1.21 `date -d` 不支持英文自然语言相对偏移或纯 `YYYY-MM-DD`，必须传入带时间部分的 `YYYY-MM-DD HH:MM:SS` 或 `@epoch` 格式。
 
 ## 生产避坑与高危反模式
 

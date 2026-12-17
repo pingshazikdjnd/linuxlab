@@ -94,7 +94,7 @@ export class WorkspaceView {
       <div class="ws-split" id="ws-split">
         <div class="ws-pane ws-left" id="ws-left-pane">
           <div class="ws-stepper" id="ws-stepper" role="tablist" aria-label="步骤目录"></div>
-          <div class="ws-scroll" id="ws-left-scroll">
+          <div class="ws-scroll" id="ws-left-scroll" role="tabpanel" aria-labelledby="ws-step-title">
             <div class="ws-step-header">
               <span class="ws-step-eyebrow" id="ws-step-eyebrow">步骤 1 / 1</span>
               <h2 class="ws-step-title" id="ws-step-title">正在加载…</h2>
@@ -174,11 +174,13 @@ export class WorkspaceView {
         if (cmdBtn.dataset.action === 'copy-cmd') {
           await copyToClipboard(cmd)
         } else {
+          const seq = this.loadSeq
           if (!this.terminalVisible) {
             this.setTerminalVisible(true)
             const targetContext = this.currentScenario ? `scenario:${this.currentScenario.id}` : null
             const needsPrepare = targetContext !== this.vm.getActiveContextId()
-            await this.ensureTerminalAndVmReady(needsPrepare, this.loadSeq)
+            await this.ensureTerminalAndVmReady(needsPrepare, seq)
+            if (!this.mounted || seq !== this.loadSeq) return
           }
           if (!this.vm.isReady()) {
             showToast('虚拟机正在启动，请稍候 1 秒后再试', 'warn')
@@ -247,9 +249,11 @@ export class WorkspaceView {
           break
         }
         case 'sync-size': {
+          const seq = this.loadSeq
           this.terminal.fit()
           const { rows, cols } = this.terminal.getDimensions()
           const synced = await this.bridge.syncTerminalSize(rows, cols)
+          if (!this.mounted || seq !== this.loadSeq) return
           if (synced) {
             showToast(`已同步 TTY 尺寸：${cols} × ${rows}`, 'success', 1600)
           } else {
@@ -423,9 +427,9 @@ export class WorkspaceView {
     this.terminal.mount(this.terminalSlot)
 
     const scenario = this.currentScenario
-    const wasReady = this.vm.isReady()
+    const hadEmulator = this.vm.hasEmulator()
 
-    if (!wasReady) {
+    if (!hadEmulator) {
       this.terminal.resetDisplay()
       this.terminal.writeln('\x1b[36m[LinuxLab]\x1b[0m 正在启动本地真实 Linux 虚拟机（快照秒开）…\r\n')
     }
@@ -434,13 +438,17 @@ export class WorkspaceView {
       await this.vm.ensureBooted()
       if (!this.mounted || seq !== this.loadSeq) return
 
-      if (wasReady && forceResetAndSetup) {
+      if (hadEmulator && forceResetAndSetup) {
         this.terminal.resetDisplay()
-        await this.vm.reset()
+        const resetOk = await this.vm.reset()
         if (!this.mounted || seq !== this.loadSeq) return
+        if (!resetOk) {
+          showToast('虚拟机重置失败，请点击右上角「↺ 重置」重试', 'error', 2600)
+          return
+        }
       }
 
-      if (!wasReady || forceResetAndSetup) {
+      if (!hadEmulator || forceResetAndSetup) {
         this.bridge.tracker.clear()
         this.terminal.fit()
         const { rows, cols } = this.terminal.getDimensions()
@@ -453,9 +461,19 @@ export class WorkspaceView {
         if (scenario?.setupScript) {
           this.renderVmStatus({ kind: 'resetting', message: '正在初始化本关实验文件…', progress: 85 })
         }
-        await this.bridge.runSetup(initCmd)
+        const setupOk = await this.bridge.runSetup(initCmd)
         if (!this.mounted || seq !== this.loadSeq) return
         this.renderVmStatus({ kind: 'ready', message: 'Linux 终端已就绪', progress: 100 })
+
+        if (!setupOk) {
+          this.vm.setActiveContextId(null)
+          this.terminal.writeln(
+            '\x1b[33m⚠ 本关实验环境初始化超时，请点击右上角「↺ 重置」重新准备实验文件。\x1b[0m\r\n',
+          )
+          showToast('实验环境初始化超时，请点击「↺ 重置」重试', 'warn', 2800)
+          this.vm.sendText('\n')
+          return
+        }
 
         if (scenario) {
           this.vm.setActiveContextId(`scenario:${scenario.id}`)
@@ -471,7 +489,7 @@ export class WorkspaceView {
       if (!this.mounted || seq !== this.loadSeq) return
       const msg = err instanceof Error ? err.message : String(err)
       this.terminal.writeln(`\r\n\x1b[31m[启动失败] ${msg}\x1b[0m`)
-      this.terminal.writeln('请确认 public/v86/ 下资源齐全，或访问 /?fresh=1（加在 # 之前）启用冷启动。')
+      this.terminal.writeln('请确认 public/v86/ 下资源齐全，或在当前地址的 # 之前加上 ?fresh=1 启用冷启动。')
     }
   }
 
@@ -489,7 +507,7 @@ export class WorkspaceView {
       const ok = await this.vm.reset()
       if (!this.mounted || seq !== this.loadSeq) return
       if (!ok) {
-        showToast('环境重置失败，请刷新页面或访问 /?fresh=1', 'error')
+        showToast('环境重置失败，请刷新页面或使用 ?fresh=1 冷启动', 'error')
         return
       }
       this.bridge.tracker.clear()
@@ -499,8 +517,15 @@ export class WorkspaceView {
       const initCmd = targetScenario.setupScript
         ? `stty rows ${safeRows} cols ${safeCols} 2>/dev/null\n${targetScenario.setupScript}`
         : `stty rows ${safeRows} cols ${safeCols} 2>/dev/null`
-      await this.bridge.runSetup(initCmd)
+      const setupOk = await this.bridge.runSetup(initCmd)
       if (!this.mounted || seq !== this.loadSeq) return
+      if (!setupOk) {
+        this.vm.setActiveContextId(null)
+        this.terminal.writeln('\x1b[33m⚠ 重置后实验文件初始化超时，请再次点击「↺ 重置」。\x1b[0m\r\n')
+        showToast('实验文件初始化超时，请重试', 'warn', 2400)
+        this.vm.sendText('\n')
+        return
+      }
       this.vm.setActiveContextId(`scenario:${targetScenario.id}`)
       this.terminal.writeln('\x1b[32m✓ 虚拟机与本关实验环境已重置到初始状态\x1b[0m\r\n')
       this.vm.sendText('\n')
@@ -764,12 +789,16 @@ export class WorkspaceView {
     const scenario = this.currentScenario
     if (!scenario) return
     const isLast = this.currentStepIndex >= scenario.steps.length - 1
+    // 对无实操校验的辅助页（如 intro 导读 / finish 总结）翻页时自动记为已完成，避免阻塞整关通关
+    if (this.currentSummary?.mode !== 'reading' && !this.resolveCurrentCheck()) {
+      this.storage.markStepCompleted(scenario.id, this.currentStepIndex, scenario.steps.length)
+    }
     if (!isLast) {
       await this.goToStep(this.currentStepIndex + 1)
       return
     }
 
-    // 处于最后一页时，若是阅读课自动记录完成
+    // 处于最后一页时，若是阅读课自动记录整关完成
     if (this.currentSummary?.mode === 'reading') {
       this.storage.markScenarioCompleted(scenario.id, scenario.steps.length)
     }

@@ -1,4 +1,4 @@
-> ⚠️ **环境适配说明**：本关已通过初始化脚本在 `/root/disk_lab` 下预置了多个不同体积的模拟故障文件（总计约 768 KB，适配 32 MB 内存环境）。由于 BusyBox `sort` **不支持 `-h`（按人性化单位排序）**，本机必须使用 `du -k` 统一输出 KiB 数值，再交由 `sort -nr` 按纯数字降序排列。
+> ⚠️ **环境适配说明**：本关已通过初始化脚本在 `/root/disk_lab` 下预置了多个不同体积的模拟故障文件（总计约 384 KB，既能清晰对比体量，又为 3.7 MB 精简根分区保留充裕可用空间）。由于 BusyBox `sort` **不支持 `-h`（按人性化单位排序）**，本机必须使用 `du -k` 统一输出 KiB 数值，再交由 `sort -nr` 按纯数字降序排列。
 
 ## 从 `df` 到 `du`：逐层下钻揪出“吃盘怪兽”
 
@@ -14,7 +14,7 @@ du -sh /root/disk_lab/*
 
 **预期输出与观察要点**：
 - `-s`（summary）只汇总每个参数的总大小，不展开下级子文件；`-h` 以 `K` / `M` 等单位展示。
-- 你会看到 `/root/disk_lab/cache`（约 `192.0K`）、`/root/disk_lab/logs`（约 `512.0K`）、`/root/disk_lab/README.txt`、`/root/disk_lab/tmp`（约 `64.0K`）。
+- 你会看到 `/root/disk_lab/cache`（约 `96.0K`）、`/root/disk_lab/logs`（约 `256.0K`）、`/root/disk_lab/README.txt`、`/root/disk_lab/tmp`（约 `32.0K`）。
 - 缺陷显而易见：当一级目录下有几十上百个子目录时，输出按字母顺序排列，肉眼很难立刻找出最大的 Top N。
 
 ## 实操二：用 `du -k | sort -nr` 精准排序定位 Top 目录
@@ -26,8 +26,8 @@ du -k /root/disk_lab/* | sort -nr
 ```{{exec}}
 
 **预期输出与观察要点**：
-- 第一行就是体积最大的目录：`512    /root/disk_lab/logs`，其次是 `192    /root/disk_lab/cache` 和 `64    /root/disk_lab/tmp`。
-- **为什么要加 `-n`？** 如果只写 `sort -r`（按字符字典序），`64` 会排在 `512` 前面（因为字符 `'6' > '5'`），这在排障时会造成极其危险的误判。
+- 第一行就是体积最大的目录：`256    /root/disk_lab/logs`（含元数据块约 257–260），其次是 `96    /root/disk_lab/cache` 和 `32    /root/disk_lab/tmp`。
+- **为什么要加 `-n`？** 如果只写 `sort -r`（按字符字典序），`96` 会排在 `256` 前面（因为字符 `'9' > '2'`），这在排障时会造成极其危险的误判。
 
 继续下钻 `/root/disk_lab/logs`，核实具体的大日志文件：
 
@@ -36,7 +36,7 @@ ls -lh /root/disk_lab/logs
 ```{{exec}}
 
 **预期输出与观察要点**：
-- 可以看到 `app-error.log` 大小恰好为 `512.0K`（在真实线上，这里往往是一个忘记配置 `logrotate` 的几十 GB 级 `catalina.out` 或 `nginx-access.log`）。
+- 可以看到 `app-error.log` 大小恰好为 `256.0K`（在真实线上，这里往往是一个忘记配置 `logrotate` 的几十 GB 级 `catalina.out` 或 `nginx-access.log`）。
 
 > 💡 **GNU/Linux 生产环境对照**：完整发行版的 GNU `coreutils` 支持 `sort -h`（人类可读单位排序）与 `du --max-depth=1`（或 `-d 1`），以及 **`-x`（不跨越其他文件系统挂载点）**——在根目录 `/` 排查时强烈建议带上 `-x`，避免扫描 `/proc`、`/sys` 或动辄数十 TB 的 NFS 数据盘：
 > ```bash

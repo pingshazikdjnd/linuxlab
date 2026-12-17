@@ -56,6 +56,16 @@ export class CourseDetailView {
         }
       }
     })
+
+    this.root.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return
+      const target = e.target as HTMLElement
+      const scenarioEl = target.closest<HTMLElement>('[data-scenario-id]')
+      if (scenarioEl) {
+        e.preventDefault()
+        scenarioEl.click()
+      }
+    })
   }
 
   async mount(container: HTMLElement, courseId: string): Promise<void> {
@@ -181,7 +191,7 @@ export class CourseDetailView {
                     const doneSteps = this.storage.getCompletedSteps(scenario.id).length
                     const modeInfo = MODE_META[scenario.mode]
                     return `
-                      <article class="scenario-row ${done ? 'is-done' : ''}" data-scenario-id="${escapeHtml(scenario.id)}">
+                      <article class="scenario-row ${done ? 'is-done' : ''}" role="button" tabindex="0" data-scenario-id="${escapeHtml(scenario.id)}">
                         <div class="scenario-index ${done ? 'done' : ''}">${done ? '✓' : order}</div>
                         <div class="scenario-row-main">
                           <div class="scenario-row-meta">

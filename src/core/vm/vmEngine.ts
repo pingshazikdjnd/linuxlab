@@ -48,6 +48,10 @@ export class VmEngine {
     return this.status.kind === 'ready' && this.emulator !== null
   }
 
+  hasEmulator(): boolean {
+    return this.emulator !== null && this.status.kind !== 'error'
+  }
+
   subscribeStatus(listener: StatusListener): () => void {
     this.statusListeners.add(listener)
     listener(this.status)
@@ -259,11 +263,22 @@ export class VmEngine {
     await new Promise<void>((resolve, reject) => {
       let settled = false
       let timeoutId: number | undefined
+      const pendingTimers: number[] = []
       let onBootByte: ((byte: number) => void) | null = null
       let onReady: (() => void) | null = null
 
+      const schedule = (fn: () => void, ms: number): void => {
+        const id = window.setTimeout(() => {
+          if (settled) return
+          fn()
+        }, ms)
+        pendingTimers.push(id)
+      }
+
       const cleanupEmulator = () => {
         if (timeoutId !== undefined) window.clearTimeout(timeoutId)
+        for (const id of pendingTimers) window.clearTimeout(id)
+        pendingTimers.length = 0
         if (onBootByte) emulator.remove_listener('serial0-output-byte', onBootByte)
         if (onReady) emulator.remove_listener('emulator-ready', onReady)
       }
@@ -303,8 +318,7 @@ export class VmEngine {
         onReady = () => {
           if (timeoutId !== undefined) window.clearTimeout(timeoutId)
           // 留 140ms 让刚恢复的 v86 CPU 与 16550 串口 IRQ 完成首个事件循环再允许写入命令
-          window.setTimeout(() => {
-            if (settled) return
+          schedule(() => {
             this.emitStatus({ kind: 'ready', message: 'Linux 终端已就绪', progress: 100 })
             finish()
           }, 140)
@@ -318,32 +332,35 @@ export class VmEngine {
         }, 60000)
 
         onBootByte = (byte: number) => {
-          if (loggedIn) return
+          if (loggedIn || settled) return
           bootBuffer += String.fromCharCode(byte)
           if (bootBuffer.length > 4096) bootBuffer = bootBuffer.slice(-512)
           const clean = bootBuffer.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '')
           if (/login:\s*$/.test(clean)) {
             loggedIn = true
             bootBuffer = ''
+            if (timeoutId !== undefined) window.clearTimeout(timeoutId)
             if (onBootByte) emulator.remove_listener('serial0-output-byte', onBootByte)
-            window.setTimeout(() => {
+            schedule(() => {
               this.sendText(`${profile.defaultUser}\n`)
-              window.setTimeout(() => {
+              schedule(() => {
                 this.sendText('clear\n')
-                window.setTimeout(async () => {
-                  if (settled) return
-                  // 在对外宣告 ready 之前保存真正干净的初始内存快照，避免混入首关 setup 脏状态
-                  if (!this.cleanStateBuffer) {
-                    try {
-                      this.emitStatus({ kind: 'booting', message: '正在缓存干净基线状态…', progress: 99 })
-                      this.cleanStateBuffer = await emulator.save_state()
-                    } catch (saveErr) {
-                      console.warn('[VmEngine] 冷启动基线快照保存失败:', saveErr)
+                schedule(() => {
+                  void (async () => {
+                    if (settled) return
+                    // 在对外宣告 ready 之前保存真正干净的初始内存快照，避免混入首关 setup 脏状态
+                    if (!this.cleanStateBuffer) {
+                      try {
+                        this.emitStatus({ kind: 'booting', message: '正在缓存干净基线状态…', progress: 99 })
+                        this.cleanStateBuffer = await emulator.save_state()
+                      } catch (saveErr) {
+                        console.warn('[VmEngine] 冷启动基线快照保存失败:', saveErr)
+                      }
                     }
-                  }
-                  if (settled) return
-                  this.emitStatus({ kind: 'ready', message: 'Linux 终端已就绪', progress: 100 })
-                  finish()
+                    if (settled) return
+                    this.emitStatus({ kind: 'ready', message: 'Linux 终端已就绪', progress: 100 })
+                    finish()
+                  })()
                 }, 1200)
               }, 900)
             }, 120)
@@ -368,7 +385,19 @@ export class VmEngine {
         return true
       } catch (err) {
         console.error('[VmEngine] 环境重置失败:', err)
-        this.emitStatus({ kind: 'error', message: '环境重置失败，请刷新或访问 /?fresh=1 启用冷启动' })
+        const broken = this.emulator
+        this.emulator = null
+        this.bootPromise = null
+        this.activeContextId = null
+        if (broken) {
+          try {
+            if (typeof broken.destroy === 'function') void broken.destroy()
+            else void broken.stop()
+          } catch {
+            // ignore
+          }
+        }
+        this.emitStatus({ kind: 'error', message: '环境重置失败，可重试或使用 ?fresh=1 冷启动' })
         return false
       }
     })

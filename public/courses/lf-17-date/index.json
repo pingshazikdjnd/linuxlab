@@ -21,7 +21,7 @@
           "description": "使用 date 格式化查询星期与年内第几天，并将 2026-10-01 的日期推演结果写入 /root/time_lab/calendar_check.txt",
           "shell": "[ -s /root/time_lab/calendar_check.txt ] && grep -q '2026-10-01' /root/time_lab/calendar_check.txt",
           "commandPatterns": ["date\\b.*\\+"],
-          "hint": "请执行 date -d \"2026-10-01\" \"+%Y-%m-%d %A %j\" > /root/time_lab/calendar_check.txt 完成日期推演与记录。"
+          "hint": "请执行 date -d \"2026-10-01 00:00:00\" \"+%Y-%m-%d %A %j\" > /root/time_lab/calendar_check.txt 完成日期推演与记录。"
         }
       }
     ]

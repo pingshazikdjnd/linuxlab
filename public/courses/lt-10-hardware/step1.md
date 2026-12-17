@@ -15,7 +15,7 @@ uname -a
 ```{{exec}}
 
 **预期输出与观察要点**：
-- 输出形如：`Linux buildroot 2.6.34 #... i686 GNU/Linux`。
+- 输出形如：`Linux (none) 2.6.34.14 #... i686 GNU/Linux`（精简镜像未配置 hostname 时会显示 `(none)`）。
   - **内核版本（`2.6.34`）**：决定系统支持哪些特性（如 eBPF 需 4.x+、cgroup v2 需 5.x+、`MemAvailable` 需 3.14+）。
   - **硬件架构（`i686`）**：说明当前 v86 浏览器模拟器运行在 **32 位 x86 架构**；生产服务器主流为 `x86_64`（Intel/AMD 64 位）或 `aarch64`（AWS Graviton / 鲲鹏等 ARM64）。
 

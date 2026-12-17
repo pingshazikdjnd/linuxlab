@@ -31,6 +31,8 @@ const INCOMPATIBLE_EXEC_PATTERNS = [
   { name: 'sort -h (BusyBox sort 不支持 -h)', regex: /\bsort\s+-[a-zA-Z]*h\b/ },
   { name: 'df -i (BusyBox df 不支持 -i)', regex: /\bdf\s+-[a-zA-Z]*i\b/ },
   { name: 'dmesg -T (BusyBox dmesg 不支持 -T)', regex: /\bdmesg\s+-[a-zA-Z]*T\b/ },
+  { name: 'cat -n (BusyBox cat 未启用 -n，请用 grep -n "^" 替代)', regex: /\bcat\s+-[a-zA-Z]*n\b/ },
+  { name: 'date -d "YYYY-MM-DD" (BusyBox date -d 需携带时间部分 YYYY-MM-DD HH:MM:SS)', regex: /\bdate\b[^\n]*\s-d\s+["']\d{4}-\d{2}-\d{2}["']/ },
   { name: 'useradd / usermod / userdel (请改用 adduser / deluser)', regex: /(?:^|[;&|]\s*)(useradd|usermod|userdel)\b/m },
   { name: 'sudo (本机默认 root，请用 su 演示切换用户)', regex: /(?:^|[;&|]\s*)sudo\b/m },
   { name: 'vim / nano (本机仅内置 vi)', regex: /(?:^|[;&|]\s*)(vim|nano)\b/m },
@@ -205,7 +207,7 @@ for (const course of db) {
       if (/\bTODO\b/.test(proseOnly)) {
         warnings.push(`[内容规范] ${scenario.id}/${step.text} 正文含未完成 TODO 标记`)
       }
-      if (/\$\$|\\(?:log|times|approx|text)\b|\$O\(/.test(proseOnly)) {
+      if (/\$\$|\\(?:log|times|approx|text)\b|\$O\(|\$[^$\s][^$\n]*[\^_\\][^$\n]*\$/.test(proseOnly)) {
         warnings.push(`[排版规范] ${scenario.id}/${step.text} 正文含未渲染的裸 LaTeX 数学语法`)
       }
 

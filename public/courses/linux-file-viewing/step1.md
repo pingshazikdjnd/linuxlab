@@ -11,11 +11,13 @@
 
 ## 实操一：带行号预览开头与定位尾部最新日志
 
-环境已在 `/root/view_lab/app.log` 预置了 25 行微服务运行日志。先给全文编号并截取前 8 行，再直奔末尾 5 行查看最新动态：
+环境已在 `/root/view_lab/app.log` 预置了 25 行微服务运行日志。先给全文编号并截取前 8 行（BusyBox `cat` 未编译 `-n` 选项，这里用 `grep -n '^'` 实现跨平台兼容的行号标注），再直奔末尾 5 行查看最新动态：
 
 ```bash
-cat -n /root/view_lab/app.log | head -n 8
+grep -n '^' /root/view_lab/app.log | head -n 8
 ```{{exec}}
+
+> 💡 **GNU/Linux 生产环境对照**：完整发行版上的 GNU `cat` 支持 `cat -n app.log | head -n 8`（所有行编号）和 `cat -b`（仅对非空行编号），也可用 `nl -ba app.log`；在 Alpine / BusyBox 精简容器里，用 `grep -n '^'` 或 `awk '{printf "%6d  %s\n", NR, $0}'` 替代是最稳妥的写法。
 
 ```bash
 tail -n 5 /root/view_lab/app.log

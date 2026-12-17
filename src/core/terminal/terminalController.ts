@@ -68,6 +68,13 @@ export class TerminalController {
 
     this.fitAddon = new FitAddon()
     this.term.loadAddon(this.fitAddon)
+    // 放行 Ctrl/Cmd+K 给全局命令速查抽屉，防止 xterm 发送 \x0b 截断当前行
+    this.term.attachCustomKeyEventHandler((ev) => {
+      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k') {
+        return false
+      }
+      return true
+    })
     this.term.onData((data) => {
       this.bridge.tracker.feed(data)
       this.vm.sendText(data)
@@ -173,14 +180,17 @@ export class TerminalController {
   }
 
   /**
-   * 演示模式或沙盒预设：对较长命令走分片发送防止模拟 16550 UART 溢出
+   * 演示模式或沙盒预设：通过 VM 串行队列分片发送，防止多条长命令或校验并发交错写入串口
    */
   sendCommand(command: string): void {
     if (!this.vm.isReady()) return
     const normalized = command.replace(/\r\n/g, '\n').trim()
     if (!normalized) return
     this.bridge.tracker.recordDirectCommand(normalized)
-    void this.bridge.sendChunked(`${normalized}\n`)
+    void this.vm.runExclusive(async () => {
+      if (!this.vm.isReady()) return
+      await this.bridge.sendChunked(`${normalized}\n`)
+    })
     this.focus()
   }
 }
