@@ -4,6 +4,7 @@ import {
   type CompatibilityStatus,
 } from '../../config/cheatSheet'
 import { decodeDataAttr, encodeDataAttr, escapeHtml } from '../../utils/html'
+import { iconSvg } from '../icons'
 import { copyToClipboard } from './toast'
 
 const CATEGORIES = [
@@ -39,14 +40,20 @@ export class CheatSheetDrawer {
     this.backdrop.innerHTML = `
       <aside class="drawer-panel" role="dialog" aria-modal="true" aria-label="Linux 命令速查与兼容手册">
         <div class="drawer-header">
-          <div>
-            <h2>Linux 命令速查 & BusyBox 兼容手册</h2>
-            <p class="drawer-subtitle">当前沙盒运行于 Buildroot 2013 + BusyBox 1.21 + ash；遇参数报错随时检索本机写法与生产对照</p>
+          <div class="drawer-header-title">
+            <span class="drawer-title-icon">${iconSvg('command', 17)}</span>
+            <div>
+              <h2>Linux 命令速查 &amp; BusyBox 兼容手册</h2>
+              <p class="drawer-subtitle">Buildroot 2013 + BusyBox 1.21 + ash · 报错即搜本机写法与生产对照</p>
+            </div>
           </div>
-          <button type="button" class="icon-btn" data-action="close-drawer" title="关闭 (Esc)">✕</button>
+          <button type="button" class="icon-btn" data-action="close-drawer" title="关闭 (Esc)" aria-label="关闭速查抽屉">${iconSvg('close', 16)}</button>
         </div>
         <div class="drawer-controls">
-          <input type="search" class="search-input" id="cheatsheet-search" aria-label="搜索 Linux 命令与 BusyBox 差异写法" placeholder="搜索命令、场景或报错（如 tar / find / free / history）…" />
+          <div class="search-wrap">
+            <span class="search-icon">${iconSvg('search', 16)}</span>
+            <input type="search" class="search-input" id="cheatsheet-search" aria-label="搜索 Linux 命令与 BusyBox 差异写法" placeholder="搜索命令、退出码或报错（如 tar / find / 137 / sed）…" />
+          </div>
           <div class="drawer-status-row">
             <div class="drawer-status-filters">
               <button type="button" class="pill-btn active" data-status="all">全部 (${CHEAT_SHEET_ITEMS.length})</button>

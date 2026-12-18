@@ -1,6 +1,7 @@
 import type { AppRoute, HashRouter } from '../core/router'
 import type { AppStorage } from '../core/storage'
 import type { CheatSheetDrawer } from './components/cheatSheetDrawer'
+import { iconSvg } from './icons'
 
 export class GlobalNavbar {
   private el: HTMLElement
@@ -22,22 +23,32 @@ export class GlobalNavbar {
     this.el.innerHTML = `
       <div class="topbar-left">
         <button type="button" class="brand-btn" data-nav="home" title="返回学习大厅">
-          <span class="brand-logo">&gt;_</span>
+          <span class="brand-logo">${iconSvg('terminal', 15)}</span>
           <span class="brand-name">LinuxLab</span>
-          <span class="brand-tag">本地真机实战台</span>
+          <span class="brand-tag">x86 KERNEL</span>
         </button>
         <nav class="topbar-nav" aria-label="主导航">
-          <button type="button" class="topbar-link" data-nav="home">课程大厅</button>
-          <button type="button" class="topbar-link" data-nav="sandbox">自由沙盒</button>
+          <button type="button" class="topbar-link" data-nav="home">
+            ${iconSvg('compass', 15)}
+            <span>课程大厅</span>
+          </button>
+          <button type="button" class="topbar-link" data-nav="sandbox">
+            ${iconSvg('terminal', 15)}
+            <span>自由沙盒</span>
+          </button>
         </nav>
       </div>
       <div class="topbar-right">
-        <span class="progress-pill" id="global-progress-pill" title="已通关关卡数">已完成 0 / 62</span>
+        <span class="progress-pill" id="global-progress-pill" title="已通关关卡数">
+          <span class="progress-pill-dot" aria-hidden="true"></span>
+          <span id="global-progress-text">已完成 0 / 62</span>
+        </span>
         <button type="button" class="topbar-theme-btn" id="toggle-theme-btn" title="切换深色 / 浅色阅读主题（终端保持高对比深色）" aria-label="切换主题">
-          <span class="theme-icon" aria-hidden="true">☀</span>
+          <span class="theme-icon" aria-hidden="true">${iconSvg('sun', 15)}</span>
           <span class="theme-label">浅色</span>
         </button>
         <button type="button" class="topbar-action-btn" id="open-cheatsheet-btn" title="打开命令速查与 BusyBox 差异手册 (Ctrl+K)">
+          ${iconSvg('command', 14)}
           <span>命令速查</span>
           <kbd>Ctrl K</kbd>
         </button>
@@ -45,7 +56,7 @@ export class GlobalNavbar {
     `
     container.appendChild(this.el)
 
-    this.progressBadgeEl = this.el.querySelector('#global-progress-pill') as HTMLSpanElement
+    this.progressBadgeEl = this.el.querySelector('#global-progress-text') as HTMLSpanElement
     this.themeToggleBtn = this.el.querySelector('#toggle-theme-btn') as HTMLButtonElement
     this.navHomeBtn = this.el.querySelector('.topbar-nav [data-nav="home"]') as HTMLButtonElement
     this.navSandboxBtn = this.el.querySelector('.topbar-nav [data-nav="sandbox"]') as HTMLButtonElement
@@ -81,11 +92,11 @@ export class GlobalNavbar {
     const isLight = this.storage.getPreferences().theme === 'light'
     const iconEl = this.themeToggleBtn.querySelector('.theme-icon')
     const labelEl = this.themeToggleBtn.querySelector('.theme-label')
-    if (iconEl) iconEl.textContent = isLight ? '☾' : '☀'
+    if (iconEl) iconEl.innerHTML = iconSvg(isLight ? 'moon' : 'sun', 15)
     if (labelEl) labelEl.textContent = isLight ? '深色' : '浅色'
     this.themeToggleBtn.setAttribute(
       'title',
-      isLight ? '切换到深色 IDE 主题' : '切换到浅色阅读主题（终端保持高对比深色）',
+      isLight ? '切换到深色黑曜石主题' : '切换到浅色阅读主题（终端保持高对比深色）',
     )
     this.themeToggleBtn.setAttribute('aria-pressed', String(isLight))
   }

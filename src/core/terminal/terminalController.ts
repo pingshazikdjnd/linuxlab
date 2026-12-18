@@ -39,10 +39,10 @@ export class TerminalController {
 
     this.term = new Terminal({
       theme: {
-        background: '#0a0d14',
+        background: '#070a10',
         foreground: '#e2e8f0',
         cursor: '#4ade80',
-        cursorAccent: '#0a0d14',
+        cursorAccent: '#070a10',
         selectionBackground: 'rgba(56, 189, 248, 0.28)',
         black: '#181e2c',
         red: '#f87171',

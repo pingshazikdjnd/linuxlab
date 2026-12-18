@@ -1,4 +1,5 @@
 import { courseRepository } from '../../core/course/repository'
+import { highlightCode } from '../../core/course/syntaxHighlight'
 import {
   DIFFICULTY_LABEL,
   MODE_META,
@@ -13,9 +14,39 @@ import { escapeHtml, splitScenarioTitle } from '../../utils/html'
 import type { CheatSheetDrawer } from '../components/cheatSheetDrawer'
 import { showConfirmDialog } from '../components/confirmDialog'
 import { showToast } from '../components/toast'
+import { bindSpotlightCards, getCourseVisual, iconSvg } from '../icons'
 
 type ModeFilter = 'all' | 'interactive' | ScenarioMode
 type DifficultyFilter = 'all' | CourseDifficulty
+
+interface ConsoleDemoItem {
+  tag: string
+  cmd: string
+  out: string
+}
+
+const HERO_DEMO_COMMANDS: readonly ConsoleDemoItem[] = [
+  {
+    tag: 'LOG // AWK',
+    cmd: "awk '{print $1}' access.log | sort | uniq -c | sort -nr | head -n 3",
+    out: '  482 192.168.1.25   # 异常高频 IP 锁定',
+  },
+  {
+    tag: 'SRE // MEM',
+    cmd: 'grep -E "MemTotal|MemFree|Cached" /proc/meminfo',
+    out: 'Cached:    14208 kB  # 内核页缓存充裕，非内存泄漏',
+  },
+  {
+    tag: 'OPS // FIND',
+    cmd: 'find /var/log -name "*.log" -size +1024k -exec ls -lh {} +',
+    out: '-rw-r--r-- 1 root root 2.4M /var/log/app-error.log',
+  },
+  {
+    tag: 'VFS // LINK',
+    cmd: 'ls -ld /opt/app/current && readlink /opt/app/current',
+    out: 'lrwxrwxrwx /opt/app/current -> /opt/app/releases/v2.4.1',
+  },
+]
 
 export class HomeView {
   private root: HTMLElement
@@ -26,6 +57,10 @@ export class HomeView {
   private unsubStorage: (() => void) | null = null
   private mounted = false
   private loadSeq = 0
+  private demoTimer: number | undefined
+  private demoIndex = 0
+  private demoCharIndex = 0
+  private demoPhase: 'typing' | 'holding' = 'typing'
 
   constructor(
     private router: HashRouter,
@@ -35,6 +70,7 @@ export class HomeView {
     this.root = document.createElement('section')
     this.root.className = 'home-view'
     this.bindEvents()
+    bindSpotlightCards(this.root, '.course-card, .scenario-row')
   }
 
   private bindEvents(): void {
@@ -81,6 +117,8 @@ export class HomeView {
         this.router.navigate({ view: 'sandbox' })
       } else if (action === 'open-cheatsheet') {
         this.drawer.open()
+      } else if (action === 'next-demo') {
+        this.advanceDemoManual()
       } else if (action === 'reset-progress') {
         void showConfirmDialog({
           title: '清空学习进度',
@@ -147,8 +185,85 @@ export class HomeView {
 
   unmount(): void {
     this.mounted = false
+    this.stopDemoLoop()
     this.unsubStorage?.()
     this.unsubStorage = null
+  }
+
+  private stopDemoLoop(): void {
+    if (this.demoTimer !== undefined) {
+      window.clearTimeout(this.demoTimer)
+      this.demoTimer = undefined
+    }
+  }
+
+  private prefersReducedMotion(): boolean {
+    return typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+  }
+
+  private renderDemoFrame(showOutput: boolean): void {
+    const cmdEl = this.root.querySelector<HTMLElement>('#hero-demo-cmd')
+    const outEl = this.root.querySelector<HTMLElement>('#hero-demo-out')
+    const tagEl = this.root.querySelector<HTMLElement>('#hero-demo-tag')
+    if (!cmdEl || !outEl || !tagEl) return
+
+    const item = HERO_DEMO_COMMANDS[this.demoIndex]
+    const slice = item.cmd.slice(0, this.demoCharIndex)
+    tagEl.textContent = item.tag
+    cmdEl.innerHTML = highlightCode(slice, 'bash')
+    outEl.textContent = showOutput ? item.out : ''
+    outEl.classList.toggle('visible', showOutput)
+  }
+
+  private startDemoLoop(): void {
+    this.stopDemoLoop()
+    if (!this.mounted) return
+
+    if (this.prefersReducedMotion()) {
+      const item = HERO_DEMO_COMMANDS[this.demoIndex]
+      this.demoCharIndex = item.cmd.length
+      this.demoPhase = 'holding'
+      this.renderDemoFrame(true)
+      return
+    }
+
+    this.demoCharIndex = 0
+    this.demoPhase = 'typing'
+    this.renderDemoFrame(false)
+
+    const tick = () => {
+      if (!this.mounted || !this.root.isConnected) return
+      if (typeof document !== 'undefined' && document.hidden) {
+        this.demoTimer = window.setTimeout(tick, 600)
+        return
+      }
+
+      const item = HERO_DEMO_COMMANDS[this.demoIndex]
+      if (this.demoPhase === 'typing') {
+        this.demoCharIndex = Math.min(item.cmd.length, this.demoCharIndex + 2)
+        const done = this.demoCharIndex >= item.cmd.length
+        this.renderDemoFrame(done)
+        if (done) {
+          this.demoPhase = 'holding'
+          this.demoTimer = window.setTimeout(tick, 3200)
+        } else {
+          this.demoTimer = window.setTimeout(tick, 38)
+        }
+      } else {
+        this.demoIndex = (this.demoIndex + 1) % HERO_DEMO_COMMANDS.length
+        this.demoCharIndex = 0
+        this.demoPhase = 'typing'
+        this.renderDemoFrame(false)
+        this.demoTimer = window.setTimeout(tick, 260)
+      }
+    }
+
+    this.demoTimer = window.setTimeout(tick, 320)
+  }
+
+  private advanceDemoManual(): void {
+    this.demoIndex = (this.demoIndex + 1) % HERO_DEMO_COMMANDS.length
+    this.startDemoLoop()
   }
 
   private matchesMode(mode: ScenarioMode): boolean {
@@ -158,6 +273,7 @@ export class HomeView {
   }
 
   private render(): void {
+    this.stopDemoLoop()
     const allScenarios = this.courses.flatMap((c) => c.scenarios)
     const totalCount = allScenarios.length
     const interactiveCount = allScenarios.filter((s) => s.mode !== 'reading').length
@@ -173,8 +289,9 @@ export class HomeView {
       if (course && scenario) {
         const { mainTitle } = splitScenarioTitle(scenario.title)
         continueBlock = `
-          <button type="button" class="btn-primary" data-open-scenario="${escapeHtml(scenario.id)}" data-course-id="${escapeHtml(course.id)}" data-step-index="${last.stepIndex}" title="${escapeHtml(scenario.title)}">
-            ▶ 继续学习：${escapeHtml(mainTitle)}
+          <button type="button" class="btn-primary hero-cta-primary" data-open-scenario="${escapeHtml(scenario.id)}" data-course-id="${escapeHtml(course.id)}" data-step-index="${last.stepIndex}" title="${escapeHtml(scenario.title)}">
+            ${iconSvg('play', 15)}
+            <span>继续学习：${escapeHtml(mainTitle)}</span>
           </button>
         `
       }
@@ -184,8 +301,9 @@ export class HomeView {
       const firstCourse = this.courses[0]
       const firstScenario = firstCourse.scenarios[0]
       continueBlock = `
-        <button type="button" class="btn-primary" data-open-scenario="${escapeHtml(firstScenario.id)}" data-course-id="${escapeHtml(firstCourse.id)}">
-          ▶ 从第 1 关开启真机实战
+        <button type="button" class="btn-primary hero-cta-primary" data-open-scenario="${escapeHtml(firstScenario.id)}" data-course-id="${escapeHtml(firstCourse.id)}">
+          ${iconSvg('play', 15)}
+          <span>从第 1 关开启真机实战</span>
         </button>
       `
     }
@@ -194,29 +312,72 @@ export class HomeView {
       <div class="home-container">
         <section class="hero-card">
           <div class="hero-main">
-            <div class="hero-kicker">纯离线运行 · 浏览器 x86 真机内核 · 快照秒级恢复</div>
-            <h1>Linux 命令行实战工作台</h1>
+            <div class="hero-kicker">
+              <span class="live-dot" aria-hidden="true"></span>
+              <span>纯离线运行 · 浏览器 x86 真机内核 · 快照秒级恢复</span>
+            </div>
+            <h1 class="hero-title">
+              Linux 命令行<span class="hero-title-accent">实战工作台</span><span class="hero-cursor" aria-hidden="true"></span>
+            </h1>
             <p class="hero-desc">
-              拒绝枯燥背参数——每一关都从真实开发与运维现场切入，在浏览器里的真实 Linux 内核中亲手验证、排错并一键验收。全站共 <strong>${totalCount}</strong> 个系统化关卡（其中 <strong>${interactiveCount}</strong> 关支持真机实操）。
+              拒绝枯燥背参数——每一关都从真实开发与运维现场切入，在浏览器里的真实 Linux 内核中亲手验证、排错并一键验收。
             </p>
+            <div class="hero-metrics">
+              <span class="hero-metric-chip"><strong>${totalCount}</strong> 关系统化路径</span>
+              <span class="hero-metric-chip"><strong>${interactiveCount}</strong> 关真机实操</span>
+              <span class="hero-metric-chip"><strong>0</strong> 后端 · 纯本地 WASM</span>
+            </div>
             <div class="hero-actions">
               ${continueBlock}
-              <button type="button" class="btn-secondary" data-action="open-sandbox">&gt;_ 进入自由沙盒终端</button>
-              <button type="button" class="btn-ghost" data-action="open-cheatsheet">命令速查 &amp; 兼容对照</button>
+              <button type="button" class="btn-secondary" data-action="open-sandbox">
+                ${iconSvg('terminal', 15)}
+                <span>进入自由沙盒</span>
+              </button>
+              <button type="button" class="btn-ghost" data-action="open-cheatsheet">
+                ${iconSvg('command', 15)}
+                <span>命令速查</span>
+              </button>
             </div>
           </div>
+
           <div class="hero-stats">
-            <div class="stat-box">
-              <div class="stat-label">总体进度</div>
-              <div class="stat-value">${completedCount} <span>/ ${totalCount} 关</span></div>
-              <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
-              <div class="stat-foot">
-                <span>完成率 ${pct}%</span>
-                ${completedCount > 0 ? `<button type="button" class="link-btn muted" data-action="reset-progress">重置进度</button>` : ''}
+            <div class="hero-console">
+              <div class="console-topbar">
+                <div class="window-dots" aria-hidden="true">
+                  <span class="wdot wdot-red"></span>
+                  <span class="wdot wdot-yellow"></span>
+                  <span class="wdot wdot-green"></span>
+                </div>
+                <span class="console-host">root@linuxlab:~ — ttyS0</span>
+                <button type="button" class="console-tag-btn" id="hero-demo-tag" data-action="next-demo" title="点击切换演示命令">LOG // AWK</button>
+              </div>
+              <div class="console-demo" data-action="next-demo" title="点击切换下一条实战排错演示">
+                <div class="console-line">
+                  <span class="console-prompt">root@linuxlab:~#</span>
+                  <code class="console-cmd" id="hero-demo-cmd"></code><span class="console-caret" aria-hidden="true"></span>
+                </div>
+                <div class="console-out" id="hero-demo-out"></div>
+              </div>
+              <div class="console-telemetry">
+                <div class="telemetry-head">
+                  <span class="telemetry-label">MASTERY // 总体通关进度</span>
+                  <div class="telemetry-value">
+                    <strong>${completedCount}</strong><span> / ${totalCount} 关 · ${pct}%</span>
+                  </div>
+                </div>
+                <div class="progress-bar console-progress"><div class="progress-fill" style="width:${pct}%"></div></div>
+                <div class="stat-foot">
+                  <span class="telemetry-sub">Linux 2.6.34 · BusyBox 1.21 · 32MB VM</span>
+                  ${completedCount > 0 ? `<button type="button" class="link-btn muted" data-action="reset-progress">重置进度</button>` : ''}
+                </div>
               </div>
             </div>
+
             <details class="path-accordion">
-              <summary>推荐通关路线（零基础 → 线上排障）</summary>
+              <summary>
+                ${iconSvg('sparkles', 14)}
+                <span>推荐通关路线（零基础 → 线上排障）</span>
+              </summary>
               <ol class="path-steps">
                 <li><strong>建立肌肉记忆</strong>：拿下「Linux 核心基础」前 6 关，把路径、权限、find、inode 与流式归档变成条件反射</li>
                 <li><strong>驯服文本流</strong>：打通 sort / uniq / cut / diff 与 sed / grep / awk，学会一条管道搞定日志清洗与聚合</li>
@@ -229,7 +390,7 @@ export class HomeView {
 
         <section class="filter-bar">
           <div class="search-wrap">
-            <span class="search-icon">⌕</span>
+            <span class="search-icon">${iconSvg('search', 16)}</span>
             <input
               type="search"
               id="home-search-input"
@@ -250,6 +411,7 @@ export class HomeView {
     `
 
     this.renderDynamicArea()
+    this.startDemoLoop()
   }
 
   private renderDynamicArea(): void {
@@ -314,14 +476,15 @@ export class HomeView {
             .map(({ course, scenario }) => {
               const done = completedSet.has(scenario.id)
               const modeInfo = MODE_META[scenario.mode]
+              const visual = getCourseVisual(course.id)
               const { mainTitle, cmdHint } = splitScenarioTitle(scenario.title)
               return `
-                <article class="scenario-row ${done ? 'is-done' : ''}" role="button" tabindex="0" data-open-scenario="${escapeHtml(scenario.id)}" data-course-id="${escapeHtml(course.id)}">
+                <article class="scenario-row spotlight-card ${visual.themeClass} ${done ? 'is-done' : ''}" role="button" tabindex="0" data-open-scenario="${escapeHtml(scenario.id)}" data-course-id="${escapeHtml(course.id)}">
                   <div class="scenario-row-main">
                     <div class="scenario-row-meta">
                       <span class="course-crumb">${escapeHtml(course.title)}</span>
                       <span class="mode-badge mode-${scenario.mode}">${modeInfo.label}</span>
-                      ${done ? '<span class="done-badge">✓ 已完成</span>' : ''}
+                      ${done ? `<span class="done-badge">${iconSvg('check', 13)} 已完成</span>` : ''}
                     </div>
                     <div class="scenario-title-row">
                       <h3>${escapeHtml(mainTitle)}</h3>
@@ -329,7 +492,7 @@ export class HomeView {
                     </div>
                     <p>${escapeHtml(scenario.description)}</p>
                   </div>
-                  <span class="row-cta">${scenario.mode === 'reading' ? '阅读 →' : '开始实战 →'}</span>
+                  <span class="row-cta">${scenario.mode === 'reading' ? '阅读' : '实战'} ${iconSvg('arrowRight', 14)}</span>
                 </article>
               `
             })
@@ -356,22 +519,33 @@ export class HomeView {
     dynamicEl.innerHTML = `
       <div class="course-grid">
         ${filteredCourses
-          .map(({ course, visibleScenarios }) => {
+          .map(({ course, visibleScenarios }, idx) => {
             const total = course.scenarios.length
             const done = course.scenarios.filter((s) => completedSet.has(s.id)).length
             const pct = total > 0 ? Math.round((done / total) * 100) : 0
             const handsOn = visibleScenarios.filter((s) => s.mode === 'hands-on').length
             const partial = visibleScenarios.filter((s) => s.mode === 'partial').length
             const reading = visibleScenarios.filter((s) => s.mode === 'reading').length
-
             const isComplete = total > 0 && done === total
+            const visual = getCourseVisual(course.id)
 
             return `
-              <article class="course-card ${isComplete ? 'is-complete' : ''}" role="button" tabindex="0" data-open-course="${escapeHtml(course.id)}">
+              <article
+                class="course-card spotlight-card ${visual.themeClass} ${isComplete ? 'is-complete' : ''}"
+                style="--card-index:${idx}"
+                role="button"
+                tabindex="0"
+                data-open-course="${escapeHtml(course.id)}"
+              >
+                <div class="course-card-rail" aria-hidden="true"></div>
                 <div class="course-card-top">
-                  <span class="diff-badge diff-${course.difficulty}">${DIFFICULTY_LABEL[course.difficulty]}</span>
+                  <div class="course-mod-id">
+                    <span class="mod-icon-badge">${iconSvg(visual.icon, 16)}</span>
+                    <span class="mod-code">${visual.code}</span>
+                  </div>
                   <div class="course-card-top-right">
-                    ${isComplete ? '<span class="complete-ribbon">✓ 已通关</span>' : ''}
+                    ${isComplete ? `<span class="complete-ribbon">${iconSvg('check', 12)} 已通关</span>` : ''}
+                    <span class="diff-badge diff-${course.difficulty}">${DIFFICULTY_LABEL[course.difficulty]}</span>
                     <span class="course-count">${visibleScenarios.length} 关</span>
                   </div>
                 </div>
@@ -379,7 +553,7 @@ export class HomeView {
                 <p class="course-card-desc">${escapeHtml(course.description)}</p>
                 <div class="course-card-progress">
                   <div class="progress-bar small"><div class="progress-fill" style="width:${pct}%"></div></div>
-                  <span class="progress-text">${done}/${total} 已完成</span>
+                  <span class="progress-text">${done}/${total}</span>
                 </div>
                 <div class="course-card-footer">
                   <div class="mode-dots">
@@ -387,7 +561,7 @@ export class HomeView {
                     ${partial ? `<span class="dot-partial">● 适配实操 ${partial}</span>` : ''}
                     ${reading ? `<span class="dot-reading">● 深度精读 ${reading}</span>` : ''}
                   </div>
-                  <span class="card-enter">进入模块 →</span>
+                  <span class="card-enter">进入 ${iconSvg('arrowRight', 14)}</span>
                 </div>
               </article>
             `

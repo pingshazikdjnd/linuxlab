@@ -7,6 +7,7 @@ import { escapeHtml } from '../../utils/html'
 import type { CheatSheetDrawer } from '../components/cheatSheetDrawer'
 import { createMobileKeybar } from '../components/mobileKeybar'
 import { showToast } from '../components/toast'
+import { iconSvg } from '../icons'
 
 interface SandboxPreset {
   id: string
@@ -117,6 +118,7 @@ export class SandboxView {
     this.root.innerHTML = `
       <div class="sandbox-toolbar">
         <div class="sandbox-title-group">
+          <span class="mod-icon-badge mod-emerald">${iconSvg('terminal', 15)}</span>
           <h1>自由 Linux 沙盒</h1>
           <span class="profile-chip">${escapeHtml(this.vm.getProfile().name)}</span>
         </div>
@@ -130,19 +132,27 @@ export class SandboxView {
           <div class="term-controls">
             <button type="button" class="icon-btn" data-action="font-dec" title="缩小终端字号">A-</button>
             <button type="button" class="icon-btn" data-action="font-inc" title="放大终端字号">A+</button>
-            <button type="button" class="icon-btn" data-action="sync-size" title="同步 Linux TTY 窗口行列尺寸 (stty)">同步尺寸</button>
-            <button type="button" class="icon-btn" data-action="clear-term" title="清空终端屏幕">清屏</button>
-            <button type="button" class="btn-outline" data-action="reset-vm" title="从快照瞬间恢复干净的 Linux 系统">↺ 重置环境</button>
+            <button type="button" class="icon-btn" data-action="sync-size" title="同步 Linux TTY 窗口行列尺寸 (stty)">${iconSvg('sliders', 13)}<span>同步尺寸</span></button>
+            <button type="button" class="icon-btn" data-action="clear-term" title="清空终端屏幕">${iconSvg('eraser', 13)}<span>清屏</span></button>
+            <button type="button" class="btn-outline" data-action="reset-vm" title="从快照瞬间恢复干净的 Linux 系统">${iconSvg('reset', 13)}<span>重置环境</span></button>
           </div>
         </div>
       </div>
       <div class="sandbox-statusbar">
-        <div class="vm-status-indicator">
-          <span class="status-dot" id="sandbox-status-dot"></span>
-          <span id="sandbox-status-text">准备就绪</span>
+        <div class="term-toolbar-left">
+          <div class="window-dots compact-dots" aria-hidden="true">
+            <span class="wdot wdot-red"></span>
+            <span class="wdot wdot-yellow"></span>
+            <span class="wdot wdot-green"></span>
+          </div>
+          <span class="tty-chip">ttyS0</span>
+          <div class="vm-status-indicator">
+            <span class="status-dot" id="sandbox-status-dot"></span>
+            <span id="sandbox-status-text">准备就绪</span>
+          </div>
         </div>
         <div class="sandbox-hint">
-          随便折腾、改崩了点「↺ 重置环境」1 秒满血复活 · 忘记 BusyBox 差异写法随时按 <kbd>Ctrl+K</kbd>
+          随便折腾、改崩了点「重置环境」秒级恢复 · 忘记 BusyBox 写法随时按 <kbd>Ctrl+K</kbd>
           <button type="button" class="link-btn" data-action="open-cheatsheet">查速查手册</button>
         </div>
       </div>

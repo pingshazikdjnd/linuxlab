@@ -31,7 +31,7 @@ function applyDocumentTheme(theme: ThemeMode, suppressTransition = false): void 
   }
   const meta = document.querySelector('meta[name="theme-color"]')
   if (meta) {
-    meta.setAttribute('content', theme === 'light' ? '#f4f7fb' : '#0b0f17')
+    meta.setAttribute('content', theme === 'light' ? '#f5f7fc' : '#070a10')
   }
 }
 

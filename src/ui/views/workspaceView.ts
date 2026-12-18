@@ -22,6 +22,7 @@ import { decodeDataAttr, escapeHtml, splitScenarioTitle } from '../../utils/html
 import type { CheatSheetDrawer } from '../components/cheatSheetDrawer'
 import { createMobileKeybar } from '../components/mobileKeybar'
 import { copyToClipboard, showToast } from '../components/toast'
+import { iconSvg } from '../icons'
 
 export class WorkspaceView {
   private root: HTMLElement
@@ -31,6 +32,7 @@ export class WorkspaceView {
   private currentStepIndex = 0
   private currentExecCommands: string[] = []
   private lastVerifyResult: VerificationResult | null = null
+  private justVerifiedStepKey: string | null = null
   private terminalVisible = true
   private mobilePane: 'doc' | 'term' = 'doc'
   private docFontSize = 15
@@ -96,7 +98,7 @@ export class WorkspaceView {
     this.root.innerHTML = `
       <div class="ws-toolbar">
         <div class="ws-toolbar-left">
-          <button type="button" class="btn-ghost compact" data-action="back-course">← 返回目录</button>
+          <button type="button" class="btn-ghost compact" data-action="back-course">${iconSvg('arrowLeft', 14)}<span>返回目录</span></button>
           <span class="ws-divider"></span>
           <h1 class="ws-title" id="ws-scenario-title">加载中…</h1>
           <span class="mode-badge" id="ws-mode-badge"></span>
@@ -116,11 +118,13 @@ export class WorkspaceView {
 
       <div class="mobile-pane-tabs" id="ws-mobile-tabs" role="tablist" aria-label="视图切换">
         <button type="button" class="mobile-pane-tab active" id="ws-mobile-doc-tab" role="tab" aria-selected="true" data-mobile-pane="doc">
-          <span>📖 教程文档</span>
+          ${iconSvg('book', 15)}
+          <span>教程文档</span>
         </button>
         <button type="button" class="mobile-pane-tab" id="ws-mobile-term-tab" role="tab" aria-selected="false" data-mobile-pane="term">
           <span class="status-dot" id="ws-mobile-dot"></span>
-          <span>&gt;_ 实战终端</span>
+          ${iconSvg('terminal', 15)}
+          <span>实战终端</span>
         </button>
       </div>
 
@@ -130,7 +134,7 @@ export class WorkspaceView {
           <div class="ws-read-progress-track" aria-hidden="true"><div class="ws-read-progress-fill" id="ws-read-progress"></div></div>
           <div class="ws-scroll" id="ws-left-scroll" role="tabpanel" aria-labelledby="ws-step-title">
             <div class="ws-step-header">
-              <span class="ws-step-eyebrow" id="ws-step-eyebrow">步骤 1 / 1</span>
+              <span class="ws-step-eyebrow" id="ws-step-eyebrow">STEP 01 / 01</span>
               <h2 class="ws-step-title" id="ws-step-title">正在加载…</h2>
             </div>
             <article class="markdown-body" id="ws-markdown"></article>
@@ -142,21 +146,29 @@ export class WorkspaceView {
           </footer>
         </div>
 
-        <div class="ws-resizer" id="ws-resizer" role="separator" aria-orientation="vertical" title="拖动调整左右宽度"></div>
+        <div class="ws-resizer" id="ws-resizer" role="separator" aria-orientation="vertical" title="拖动调整左右宽度"><span class="resizer-grip" aria-hidden="true"></span></div>
 
         <div class="ws-pane ws-right" id="ws-right-pane">
           <div class="term-toolbar">
-            <div class="vm-status-indicator">
-              <span class="status-dot" id="ws-status-dot"></span>
-              <span id="ws-status-text">等待启动…</span>
+            <div class="term-toolbar-left">
+              <div class="window-dots compact-dots" aria-hidden="true">
+                <span class="wdot wdot-red"></span>
+                <span class="wdot wdot-yellow"></span>
+                <span class="wdot wdot-green"></span>
+              </div>
+              <span class="tty-chip">ttyS0</span>
+              <div class="vm-status-indicator">
+                <span class="status-dot" id="ws-status-dot"></span>
+                <span id="ws-status-text">等待启动…</span>
+              </div>
             </div>
             <div class="term-controls">
               <button type="button" class="icon-btn" data-action="font-dec" title="缩小终端字号">A-</button>
               <button type="button" class="icon-btn" data-action="font-inc" title="放大终端字号">A+</button>
-              <button type="button" class="icon-btn" data-action="sync-size" title="同步 Linux TTY 行列尺寸 (stty)">同步尺寸</button>
-              <button type="button" class="icon-btn" data-action="clear-term" title="清空终端屏幕">清屏</button>
-              <button type="button" class="icon-btn" data-action="open-cheatsheet" title="查看 BusyBox 差异与命令速查">速查</button>
-              <button type="button" class="btn-outline compact" data-action="reset-env" title="重置虚拟机并重新初始化本关实验文件">↺ 重置</button>
+              <button type="button" class="icon-btn" data-action="sync-size" title="同步 Linux TTY 行列尺寸 (stty)">${iconSvg('sliders', 13)}<span>同步尺寸</span></button>
+              <button type="button" class="icon-btn" data-action="clear-term" title="清空终端屏幕">${iconSvg('eraser', 13)}<span>清屏</span></button>
+              <button type="button" class="icon-btn" data-action="open-cheatsheet" title="查看 BusyBox 差异与命令速查">${iconSvg('command', 13)}<span>速查</span></button>
+              <button type="button" class="btn-outline compact" data-action="reset-env" title="重置虚拟机并重新初始化本关实验文件">${iconSvg('reset', 13)}<span>重置</span></button>
             </div>
           </div>
           <div class="vm-progress-track"><div class="vm-progress-fill" id="ws-progress"></div></div>
@@ -564,6 +576,7 @@ export class WorkspaceView {
     this.currentExecCommands = []
     this.currentStepIndex = 0
     this.lastVerifyResult = null
+    this.justVerifiedStepKey = null
     this.activeVerifyToken = null
     this.verifyingStepKey = null
     this.activeResetToken = null
@@ -804,6 +817,7 @@ export class WorkspaceView {
     this.currentStepIndex = index
     this.currentExecCommands = []
     this.lastVerifyResult = null
+    this.justVerifiedStepKey = null
     if (this.currentCourse) {
       this.storage.recordVisit(this.currentCourse.id, this.currentScenario.id, index)
       this.router.navigate(
@@ -927,10 +941,11 @@ export class WorkspaceView {
         : '完成本模块 ✓'
 
     if (summary.mode === 'reading' || !check) {
+      const justPassed = this.justVerifiedStepKey === this.getStepKey(scenario.id, this.currentStepIndex)
       this.verifyCardEl.innerHTML = `
-        <div class="verify-card-inner ${stepDone ? 'verified' : ''}">
+        <div class="verify-card-inner ${stepDone ? 'verified' : ''} ${justPassed ? 'just-verified' : ''}">
           <div class="verify-info">
-            <div class="verify-title">${stepDone ? '✓ 本步已打卡完成' : '📖 吸收与确认'}</div>
+            <div class="verify-title">${stepDone ? `${iconSvg('checkCircle', 16, 'verify-icon-ok')}<span>本步已打卡完成</span>` : `${iconSvg('book', 16, 'verify-icon-info')}<span>吸收与确认</span>`}</div>
             <p class="verify-desc">${
               summary.mode === 'reading'
                 ? '合上命令回想一遍末尾的「核心直觉」与微思考题，确认吃透后即可打卡进入下一步。'
@@ -941,7 +956,7 @@ export class WorkspaceView {
             ${
               stepDone
                 ? `<button type="button" class="btn-primary" data-action="next-step">${escapeHtml(nextCtaLabel)}</button>
-                   <button type="button" class="btn-secondary" data-action="mark-step-done">✓ 已完成</button>`
+                   <button type="button" class="btn-secondary" data-action="mark-step-done">${iconSvg('check', 14)}<span>已完成</span></button>`
                 : `<button type="button" class="btn-primary" data-action="mark-step-done">标记本步已完成</button>`
             }
           </div>
@@ -951,6 +966,7 @@ export class WorkspaceView {
     }
 
     const res = this.lastVerifyResult
+    const justPassed = this.justVerifiedStepKey === this.getStepKey(scenario.id, this.currentStepIndex)
     const feedbackHtml = res
       ? `<div class="verify-feedback verify-${res.passed ? 'pass' : res.status === 'timeout' ? 'warn' : 'fail'}">
           <strong>${escapeHtml(res.message)}</strong>
@@ -959,9 +975,9 @@ export class WorkspaceView {
       : ''
 
     this.verifyCardEl.innerHTML = `
-      <div class="verify-card-inner ${stepDone ? 'verified' : ''}">
+      <div class="verify-card-inner ${stepDone ? 'verified' : ''} ${justPassed ? 'just-verified' : ''}">
         <div class="verify-info">
-          <div class="verify-title">${stepDone ? '✓ 实操已验收通过' : '🎯 本步实操验收'}</div>
+          <div class="verify-title">${stepDone ? `${iconSvg('checkCircle', 16, 'verify-icon-ok')}<span>实操已验收通过</span>` : `${iconSvg('target', 16, 'verify-icon-target')}<span>本步实操验收</span>`}</div>
           <p class="verify-desc">${escapeHtml(check.description)}</p>
         </div>
         <div class="verify-actions">
@@ -1030,9 +1046,11 @@ export class WorkspaceView {
 
       this.lastVerifyResult = result
       if (result.passed) {
+        this.justVerifiedStepKey = this.getStepKey(targetScenarioId, targetStepIndex)
         this.renderStepper()
         showToast('验收通过！这一步已经稳稳拿下', 'success', 1800)
       } else {
+        this.justVerifiedStepKey = null
         showToast(result.status === 'timeout' ? '终端正忙，按 Ctrl+C 或退出交互程序后再验' : '还差一点，看看下方的排查提示', 'warn', 2200)
       }
     } catch (err) {
@@ -1062,6 +1080,7 @@ export class WorkspaceView {
       status: 'manual',
       message: '已记录本步完成状态。',
     }
+    this.justVerifiedStepKey = this.getStepKey(this.currentScenario.id, this.currentStepIndex)
     this.renderStepper()
     this.renderVerifyCard()
     showToast('已标记本步完成', 'success', 1500)

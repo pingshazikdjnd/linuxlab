@@ -8,6 +8,7 @@ import {
 import type { HashRouter } from '../../core/router'
 import type { AppStorage } from '../../core/storage'
 import { escapeHtml, splitScenarioTitle } from '../../utils/html'
+import { bindSpotlightCards, getCourseVisual, iconSvg } from '../icons'
 
 type DetailFilter = 'all' | 'todo' | 'interactive' | ScenarioMode
 
@@ -26,6 +27,7 @@ export class CourseDetailView {
     this.root = document.createElement('section')
     this.root.className = 'detail-view'
     this.bindEvents()
+    bindSpotlightCards(this.root, '.scenario-row')
   }
 
   private bindEvents(): void {
@@ -136,15 +138,20 @@ export class CourseDetailView {
       { id: 'reading', label: '深度精读' },
     ]
 
+    const visual = getCourseVisual(course.id)
+
     this.root.innerHTML = `
-      <div class="detail-container">
+      <div class="detail-container ${visual.themeClass}">
         <div class="detail-top-nav">
-          <button type="button" class="btn-ghost" data-action="back-home">← 返回课程大厅</button>
+          <button type="button" class="btn-ghost" data-action="back-home">${iconSvg('arrowLeft', 15)}<span>返回课程大厅</span></button>
         </div>
 
-        <header class="detail-hero">
+        <header class="detail-hero ${visual.themeClass}">
+          <div class="detail-hero-rail" aria-hidden="true"></div>
           <div class="detail-hero-info">
             <div class="detail-badges">
+              <span class="mod-icon-badge">${iconSvg(visual.icon, 16)}</span>
+              <span class="mod-code">${visual.code}</span>
               <span class="diff-badge diff-${course.difficulty}">${DIFFICULTY_LABEL[course.difficulty]}</span>
               <span class="detail-count-text">共 ${totalCount} 个关卡</span>
             </div>
@@ -154,7 +161,7 @@ export class CourseDetailView {
           <div class="detail-hero-side">
             <div class="detail-progress-box">
               <div class="detail-progress-head">
-                <span>模块进度</span>
+                <span>MODULE // 模块进度</span>
                 <strong>${completedCount} / ${totalCount} (${pct}%)</strong>
               </div>
               <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
@@ -162,13 +169,14 @@ export class CourseDetailView {
             ${
               nextTodo
                 ? `<button type="button" class="btn-primary full-width" data-scenario-id="${escapeHtml(nextTodo.id)}" title="${escapeHtml(nextTodo.title)}">
-                    ▶ ${
+                    ${iconSvg('play', 14)}
+                    <span>${
                       completedCount === totalCount
                         ? '本模块已通关 · 重新复习'
                         : completedCount > 0
                           ? '继续下一未完成关'
                           : '从首关开始实战'
-                    }：${escapeHtml(splitScenarioTitle(nextTodo.title).mainTitle)}
+                    }：${escapeHtml(splitScenarioTitle(nextTodo.title).mainTitle)}</span>
                   </button>`
                 : ''
             }
@@ -202,8 +210,8 @@ export class CourseDetailView {
                         ? scenario.tags.slice(0, 3)
                         : []
                     return `
-                      <article class="scenario-row ${done ? 'is-done' : ''}" role="button" tabindex="0" data-scenario-id="${escapeHtml(scenario.id)}">
-                        <div class="scenario-index ${done ? 'done' : ''}">${done ? '✓' : order}</div>
+                      <article class="scenario-row spotlight-card ${visual.themeClass} ${done ? 'is-done' : ''}" role="button" tabindex="0" data-scenario-id="${escapeHtml(scenario.id)}">
+                        <div class="scenario-index ${done ? 'done' : ''}">${done ? iconSvg('check', 15) : order}</div>
                         <div class="scenario-row-main">
                           <div class="scenario-row-meta">
                             <span class="mode-badge mode-${scenario.mode}" title="${escapeHtml(modeInfo.description)}">${modeInfo.label}</span>
@@ -225,7 +233,7 @@ export class CourseDetailView {
                           </div>
                           <p>${escapeHtml(scenario.description)}</p>
                         </div>
-                        <span class="row-cta">${done ? '复习 →' : scenario.mode === 'reading' ? '阅读 →' : '开始实战 →'}</span>
+                        <span class="row-cta">${done ? '复习' : scenario.mode === 'reading' ? '阅读' : '实战'} ${iconSvg('arrowRight', 14)}</span>
                       </article>
                     `
                   })
