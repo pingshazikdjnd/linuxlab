@@ -1,6 +1,6 @@
 {
   "title": "3. 互联之心：网络接口、路由与端口状态",
-  "description": "实操 ip addr / ip route / ping 与 netstat -tuln，深入理解内核 Netlink、路由表、/proc/net/tcp 与现代 ss / TCP 状态机。",
+  "description": "从网卡链路与内核路由表到监听端口排障，实操 ip addr / ip route / ping、netstat -tuln 与 /proc/net/tcp，吃透 Netlink 与现代 ss / TCP 状态机。",
   "details": {
     "setup": "ip addr add 127.0.0.1/8 dev lo 2>/dev/null || true\nip addr add 10.10.0.1/24 dev lo 2>/dev/null || true\nip link set lo up\nip route replace 10.20.0.0/24 dev lo 2>/dev/null || true\nprintf '127.0.0.1:8080 stream tcp nowait root /bin/true true\\n127.0.0.1:5353 dgram udp wait root /bin/true true\\n' > /tmp/inetd_lab.conf\ninetd /tmp/inetd_lab.conf </dev/null >/dev/null 2>&1",
     "steps": [
@@ -8,25 +8,25 @@
         "title": "接口地址、路由表与连通性 (ip / ping)",
         "text": "step1.md",
         "check": {
-          "description": "使用 ip addr、ip route 查验网卡与路由配置，并用 ping 验证回环链路连通性",
+          "description": "使用 ip addr、ip route 核查网卡与路由表，并用 ping 验证回环链路连通性",
           "commandPatterns": [
             "(?:^|[;&|\\s])ip\\s+(?:a|addr|address)\\b",
             "(?:^|[;&|\\s])ip\\s+(?:r|route)\\b",
             "(?:^|[;&|\\s])ping\\b"
           ],
-          "hint": "请在终端依次执行 ip addr、ip route 和 ping -c 3 127.0.0.1 后再点击验证。"
+          "hint": "请先在终端依次执行 ip addr、ip route 与 ping -c 3 127.0.0.1，观察链路状态与主路由表后再点击验证。"
         }
       },
       {
-        "title": "监听端口实操与现代 ss / TCP 状态机",
+        "title": "监听端口排障与现代 ss / TCP 状态机",
         "text": "step2.md",
         "check": {
-          "description": "使用 netstat -tuln 查看监听端口，并读取 /proc/net/tcp 验证内核套接字状态",
+          "description": "使用 netstat -tuln 排查监听端口，并直读 /proc/net/tcp 解码内核套接字状态",
           "commandPatterns": [
             "(?:^|[;&|\\s])netstat\\b.*\\s-[a-zA-Z]*t",
             "/proc/net/tcp"
           ],
-          "hint": "请先执行 netstat -tuln 以及 cat /proc/net/tcp 观察本机 8080/5353 监听端口与内核状态码 0A。"
+          "hint": "请先在终端执行 netstat -tuln 与 cat /proc/net/tcp，确认 8080/5353 监听绑定地址及状态码 0A 后再点击验证。"
         }
       }
     ]

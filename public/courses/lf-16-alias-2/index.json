@@ -1,6 +1,6 @@
 {
   "title": "16. Shell 配置文件作用域与即时生效：.profile 与点号 .",
-  "description": "剖析进程隔离、子 Shell 与当前进程执行差异，掌握 BusyBox ash ~/.profile 与 POSIX 点号 . 生效机制并对照 Bash ~/.bashrc 与 source。",
+  "description": "从“改完 ~/.profile 跑了 sh ~/.profile 却不生效”与“欢迎语污染 scp 通道”等高频现场坑切入，剖析子进程隔离、Shell 启动链与 POSIX 点号 . 重载机制。",
   "details": {
     "setup": "mkdir -p /root/shell_lab\nprintf 'export DEMO_ORIGIN=\"from_script\"\\n' > /root/shell_lab/env_demo.sh\nprintf '# LinuxLab ~/.profile\\n' > /root/.profile",
     "steps": [
@@ -8,10 +8,10 @@
         "title": "配置文件作用域、~/.profile 与 POSIX 点号 . 生效机制",
         "text": "step1.md",
         "check": {
-          "description": "将 alias ll 与 export APP_ENV='lab' 持久化写入 ~/.profile，并用点号 . ~/.profile 在当前 Shell 中即时生效",
+          "description": "将 alias ll 与 export APP_ENV='lab' 写入 ~/.profile，并用 POSIX 点号 . ~/.profile 在当前会话即时生效",
           "shell": "[ -f /root/.profile ] && grep -q 'alias ' /root/.profile && grep -q 'APP_ENV' /root/.profile && [ \"$APP_ENV\" = \"lab\" ]",
           "commandPatterns": ["(?:\\.|source)\\s+(?:~|/root)/\\.profile"],
-          "hint": "请先向 ~/.profile 追加 alias ll='ls -la' 与 export APP_ENV='lab'，再执行 . ~/.profile（注意不要用 sh ~/.profile），最后验证 echo $APP_ENV 输出 lab。"
+          "hint": "若校验失败，请用 cat ~/.profile 与 echo \"[$APP_ENV]\" 排查：确认已写入 alias ll 与 export APP_ENV='lab'，且是用点号 . ~/.profile（而非会派生子 Shell 的 sh ~/.profile）重新加载。"
         }
       }
     ]

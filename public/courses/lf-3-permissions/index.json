@@ -1,27 +1,27 @@
 {
   "title": "3. 绝对权力：文件权限管理",
-  "description": "吃透 Linux rwx 权限位、特殊权限位与属主模型，实战 chmod 与 chown。",
+  "description": "吃透 Linux rwx 权限位、特殊权限位与内核短路鉴权顺序，实战 chmod 与 chown 守护敏感脚本和密钥。",
   "details": {
     "setup": "rm -rf /root/lab_perm; mkdir -p /root/lab_perm; printf '#!/bin/sh\\necho \"deploy script ok\"\\n' > /root/lab_perm/deploy.sh; chmod 644 /root/lab_perm/deploy.sh; printf 'DB_PASS=demo_secret\\n' > /root/lab_perm/db.env; chmod 644 /root/lab_perm/db.env; id appuser >/dev/null 2>&1 || adduser -D appuser",
     "steps": [
       {
-        "title": "拆解 ls -l 权限字段与 rwx 语义",
+        "title": "拆解权限字段：ls -l 与 rwx 语义",
         "text": "step1.md",
         "check": {
-          "description": "使用 ls -l 观察实验文件与系统敏感路径的权限字段",
+          "description": "使用 ls -l 观察实验文件与系统敏感路径的权限字段并验证 x 位拦截",
           "commandPatterns": [
             "(?:^|[;&|\\s])ls\\s+-[a-zA-Z]*l"
           ],
-          "hint": "请在右侧终端执行 ls -l /root/lab_perm 查看权限位并尝试运行 deploy.sh。"
+          "hint": "验证未检测到 ls -l 命令：请在右侧终端执行 ls -l /root/lab_perm 查看 10 位权限字符串，并尝试运行 /root/lab_perm/deploy.sh 观察内核如何拦截缺少 x 位的文件。"
         }
       },
       {
-        "title": "修改权限与属主：chmod 与 chown",
+        "title": "赋权与移交属主：chmod 与 chown",
         "text": "step2.md",
         "check": {
-          "description": "将 deploy.sh 设为 755 可执行，将 db.env 设为 600 且属主修改为 appuser:appuser",
+          "description": "将 deploy.sh 设为 755 可执行，将 db.env 收紧为 600 且属主改为 appuser:appuser",
           "shell": "[ -x /root/lab_perm/deploy.sh ] && ls -l /root/lab_perm/deploy.sh | grep -q '^-rwxr-xr-x' && ls -l /root/lab_perm/db.env | grep -q '^-rw-------.*appuser.*appuser'",
-          "hint": "请确认已执行 chmod 755 /root/lab_perm/deploy.sh、chmod 600 /root/lab_perm/db.env 与 chown appuser:appuser /root/lab_perm/db.env。"
+          "hint": "验证同时检查三项状态：deploy.sh 须为 -rwxr-xr-x（755），db.env 须为 -rw-------（600）且属主与属组均为 appuser。请执行 ls -l /root/lab_perm 核对哪一项权限或属主尚未生效。"
         }
       }
     ]

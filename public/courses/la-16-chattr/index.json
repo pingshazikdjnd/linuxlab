@@ -1,20 +1,20 @@
 {
   "title": "16. 隐藏属性：chattr 与内核 inode flags",
-  "description": "深入解析 VFS ioctl 与文件 inode 扩展属性（+i 不可变、+a 只追加），在 ext2 与 tmpfs 上实机对照验证并掌握 ext4/XFS 生产实战。",
+  "description": "透视 VFS 层的 inode 扩展标志位（+i 不可变、+a 只追加）如何连 root 一起拦截，并在 ext2 与 tmpfs 上实机验证文件系统支持边界。",
   "details": {
     "setup": "mkdir -p /root/chattr_lab /tmp/memfs_lab\nprintf 'db_host=10.0.0.12\\nmax_conn=500\\n' > /root/chattr_lab/prod.conf\nprintf '2026-12-17 09:00:00 INIT audit stream ready\\n' > /root/chattr_lab/audit.log\nmount | grep -q '/tmp/memfs_lab' || mount -t tmpfs tmpfs /tmp/memfs_lab\nprintf 'ephemeral runtime state\\n' > /tmp/memfs_lab/runtime.tmp",
     "steps": [
       {
-        "title": "chattr/lsattr 隐藏属性与内核 inode flags 深度解析",
+        "title": "inode 隐藏属性（+i / +a）与文件系统边界实操",
         "text": "step1.md",
         "check": {
-          "description": "使用 lsattr 与 chattr 完成 ext2 文件的 +i/-i 保护测试，并为 /root/chattr_lab/audit.log 启用 +a 只追加属性",
+          "description": "在 ext2 上完成 prod.conf 的 +i/-i 拦截验证，为 /root/chattr_lab/audit.log 启用 +a 只追加保护，并观察 tmpfs 的 ioctl 边界",
           "commandPatterns": [
             "(?:^|[;&|\\s])lsattr\\b",
             "(?:^|[;&|\\s])chattr\\b"
           ],
-          "shell": "lsattr /root/chattr_lab/audit.log | grep -q 'a' && test -f /root/chattr_lab/prod.conf",
-          "hint": "请依次完成 /root/chattr_lab/prod.conf 的 +i 测试与 -i 解锁，并对 /root/chattr_lab/audit.log 执行 chattr +a 开启只追加保护后再验证。"
+          "shell": "lsattr /root/chattr_lab/audit.log | awk '{print $1}' | grep -q 'a' && test -f /root/chattr_lab/prod.conf",
+          "hint": "请依次完成 /root/chattr_lab/prod.conf 的 +i 拦截与 -i 解锁，并对 /root/chattr_lab/audit.log 执行 chattr +a 启用只追加保护后再点击验证。"
         }
       }
     ]

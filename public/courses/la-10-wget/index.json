@@ -1,14 +1,14 @@
 {
   "title": "10. 网络下载与协议调试：wget 与 curl",
-  "description": "掌握 wget 断点续传、限速与整站镜像机制，以及 curl 在 HTTP/TLS 接口调试、耗时拆解与重试排错中的工程实战。",
+  "description": "分清 wget 断点续传/限速镜像与 curl 协议排障定位，掌握 HTTP Range 续传、--resolve 灰度直连、防翻车重试四件套与全链路耗时拆解。",
   "details": {
     "steps": [
       {
-        "title": "wget 断点续传、限速与镜像抓取机制",
+        "title": "wget 断点续传、带宽限速与安全下载红线",
         "text": "step1.md"
       },
       {
-        "title": "curl HTTP 协议调试、请求头/TLS/重试与排错实战",
+        "title": "curl HTTP/TLS 调试、--resolve 直连与耗时拆解",
         "text": "step2.md"
       }
     ]

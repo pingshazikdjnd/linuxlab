@@ -1,30 +1,30 @@
 {
   "title": "2. 磁盘爆满：存储排查",
-  "description": "线上服务报 No space left on device 崩溃？掌握 Block 空间与 Inode 索引节点双故障模型，快速定位并安全清理磁盘空间大户。",
+  "description": "凌晨交易接口突然大面积抛出 No space left on device？建立 Block 与 Inode 双账本排查模型，从 df 定位挂载点到 du 精准揪出吃盘大户并安全释放空间。",
   "details": {
     "setup": "rm -rf /root/disk_lab && mkdir -p /root/disk_lab/logs /root/disk_lab/cache /root/disk_lab/tmp && dd if=/dev/zero of=/root/disk_lab/logs/app-error.log bs=1024 count=256 2>/dev/null && dd if=/dev/zero of=/root/disk_lab/cache/session.dat bs=1024 count=96 2>/dev/null && dd if=/dev/zero of=/root/disk_lab/tmp/dump.tmp bs=1024 count=32 2>/dev/null && echo 'disk troubleshooting lab' > /root/disk_lab/README.txt",
     "steps": [
       {
-        "title": "挂载点容量排查：df -h 与双故障模型",
+        "title": "挂载点与双账本排查：df -h 与 ENOSPC 决策树",
         "text": "step1.md",
         "check": {
-          "description": "使用 df -h 查看各挂载点空间占用情况",
+          "description": "执行 df -h 排查全部挂载点与目标路径容量，区分 Block 写满与 Inode 耗尽场景",
           "commandPatterns": [
             "(?:^|[;&|\\s])df(?:\\s|$)"
           ],
-          "hint": "请先在右侧终端执行 df -h 查看文件系统使用率后再点击验证。"
+          "hint": "排障先定挂载点再钻目录：请在右侧终端执行 df -h 与 df -h /root 观察可用空间后再验证。"
         }
       },
       {
-        "title": "揪出空间大户：du -sh 与 du -k | sort -nr",
+        "title": "逐层下钻揪出空间大户：du -sh、du -k | sort -nr 与安全释放",
         "text": "step2.md",
         "check": {
-          "description": "使用 du -sh 与 du -k ... | sort -nr 定位 /root/disk_lab 中占用最大的目录和日志文件",
+          "description": "组合 du -sh 与 du -k ... | sort -nr 排查 /root/disk_lab，锁定体积最大的目录和文件",
           "commandPatterns": [
             "(?:^|[;&|\\s])du\\s",
             "(?:^|[;&|\\s])sort\\s"
           ],
-          "hint": "请执行 du -sh /root/disk_lab/* 以及 du -k /root/disk_lab/* | sort -nr 找出体积最大的子目录。"
+          "hint": "目录一多肉眼极易看漏：请运行 du -sh /root/disk_lab/* 与 du -k /root/disk_lab/* | sort -nr 找出头号空间大户后再验证。"
         }
       }
     ]

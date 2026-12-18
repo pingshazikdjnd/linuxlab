@@ -1,18 +1,18 @@
 {
   "title": "Linux 网络流量与 Web 服务端口排障",
-  "description": "掌握 Linux 服务端口监听机制、回环与全网卡绑定差异，实战对比 Nginx 与 Apache 部署及端口冲突排查。",
+  "description": "打通 Linux 入站流量五层路径，吃透 127.0.0.1 与 0.0.0.0 绑定差异，实战 Web 连通验证与端口冲突化解。",
   "details": {
     "intro": {
-      "title": "Linux 端口监听、回环 vs 0.0.0.0 绑定与防火墙路径",
+      "title": "入站流量五层路径与 127.0.0.1 / 0.0.0.0 绑定机制",
       "text": "intro.md"
     },
     "steps": [
       {
-        "title": "Nginx 启动、配置结构与本地/外部流量连通性验证",
+        "title": "Nginx 部署、热重载铁律与内外连通性排障",
         "text": "step1.md"
       },
       {
-        "title": "Apache HTTPD 与多服务端口冲突排查对比",
+        "title": "Apache 对比、EADDRINUSE 端口冲突与单入口反代",
         "text": "step2.md"
       }
     ]

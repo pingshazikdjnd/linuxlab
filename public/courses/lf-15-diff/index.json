@@ -1,6 +1,6 @@
 {
   "title": "15. 配置比对与补丁解剖：diff",
-  "description": "深入理解 diff 的 LCS 最小编辑脚本算法、Unified 统一补丁格式与退出码语义，掌握配置文件审阅与目录差异巡检。",
+  "description": "从发布前人工核对配置漏行与 CI 脚本 set -e 被退出码 1 意外中止的现场痛点切入，掌握 diff 的 LCS 算法、Unified 补丁格式、空白过滤与目录差异巡检。",
   "details": {
     "setup": "mkdir -p /root/diff_lab/release_v1 /root/diff_lab/release_v2\ncat << 'EOF' > /root/diff_lab/nginx_v1.conf\nworker_processes 2;\nevents {\n    worker_connections 1024;\n}\nhttp {\n    keepalive_timeout 30;\n    upstream api_backend {\n        server 10.0.1.10:8080;\n        server 10.0.1.11:8080;\n    }\n}\nEOF\ncat << 'EOF' > /root/diff_lab/nginx_v2.conf\nworker_processes 4;\nevents {\n    worker_connections   1024;\n}\nhttp {\n    keepalive_timeout 65;\n    upstream api_backend {\n        server 10.0.1.10:8080;\n        server 10.0.1.12:8080;\n    }\n}\nEOF\nprintf 'APP_ENV=prod\nPORT=8080\n' > /root/diff_lab/release_v1/app.env\nprintf 'APP_ENV=prod\nPORT=9090\n' > /root/diff_lab/release_v2/app.env\nprintf '80\n443\n' > /root/diff_lab/release_v1/ports.conf\nprintf '80\n443\n' > /root/diff_lab/release_v2/ports.conf\nprintf 'enable_v2=true\n' > /root/diff_lab/release_v2/feature.flag\nrm -f /root/diff_lab/nginx.patch",
     "steps": [
@@ -8,10 +8,10 @@
         "title": "diff 比对算法、Unified 补丁剖析与 BusyBox 行为说明",
         "text": "step1.md",
         "check": {
-          "description": "使用 diff -u 比对 Nginx 配置文件并生成统一补丁文件 /root/diff_lab/nginx.patch",
+          "description": "用 diff -u 比对两版 Nginx 配置并将标准 Unified 补丁写入 /root/diff_lab/nginx.patch",
           "shell": "[ -s /root/diff_lab/nginx.patch ] && grep -q '^@@ ' /root/diff_lab/nginx.patch && grep -q '^+worker_processes 4;' /root/diff_lab/nginx.patch",
           "commandPatterns": ["diff\\b"],
-          "hint": "请执行 diff -u /root/diff_lab/nginx_v1.conf /root/diff_lab/nginx_v2.conf > /root/diff_lab/nginx.patch 生成标准 Unified 补丁。"
+          "hint": "若校验未通过，可用 cat /root/diff_lab/nginx.patch 核查文件是否非空且包含 @@ 与 +worker_processes 4;：请执行 diff -u /root/diff_lab/nginx_v1.conf /root/diff_lab/nginx_v2.conf > /root/diff_lab/nginx.patch（退出码 1 代表存在差异，属正常结果）。"
         }
       }
     ]

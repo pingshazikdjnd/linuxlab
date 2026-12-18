@@ -2,7 +2,7 @@
   {
     "id": "linux-fundamentals",
     "title": "Linux 核心基础实战",
-    "description": "从零建立扎实的 Linux 命令行心智模型：系统掌握目录导航、文件与权限、检索归档、文本处理与 Shell 配置。",
+    "description": "别再靠死记硬背参数学命令——从进程工作目录、inode、权限掩码到流式归档与文本管道，在真机里把 18 项高频基本功练成肌肉记忆。",
     "difficulty": "Beginner",
     "category": "core",
     "scenarios": [
@@ -155,7 +155,7 @@
   {
     "id": "linux-practical-labs",
     "title": "Linux 文件、文本与用户综合专题",
-    "description": "面向高频工程场景的 4 个多步骤综合实验：大日志浏览与 sed/grep 处理、项目目录治理、重定向与多用户管理。",
+    "description": "把零散命令串成完整工程动作：4 个多步骤实战实验室，覆盖生产日志清洗、发布前目录治理、重定向排雷与多用户权限隔离。",
     "difficulty": "Beginner",
     "category": "specialty",
     "scenarios": [
@@ -196,7 +196,7 @@
   {
     "id": "linux-advanced",
     "title": "Linux 进阶：进程、文本引擎与系统治理",
-    "description": "深入进程调度与信号、AWK 文本编程、网络与服务治理、作业控制及参数批处理，迈向生产级运维能力。",
+    "description": "迈出从“会敲命令”到“敢管生产机”的关键一步：攻克进程信号、AWK 文本编程、systemd、防火墙、定时任务防重入与批处理流水线。",
     "difficulty": "Intermediate",
     "category": "advanced",
     "scenarios": [
@@ -341,7 +341,7 @@
   {
     "id": "linux-troubleshooting",
     "title": "Linux 故障排查与运维诊断实战",
-    "description": "以一线 SRE 排障视角构建系统化诊断能力：覆盖内存 OOM、磁盘爆满、文件描述符泄露、内核日志与网络硬件定位。",
+    "description": "以一线 SRE 凌晨救火视角建立排障决策树：逐个击破高负载、磁盘/Inode 双满、删文件不释放空间、OOM 击杀、抓包与入侵溯源。",
     "difficulty": "Advanced",
     "category": "ops",
     "scenarios": [
@@ -430,7 +430,7 @@
   {
     "id": "git-fundamentals",
     "title": "Git 版本控制深度指南",
-    "description": "从底层对象存储与 DAG 有向无环图讲透 Git：涵盖三棵树、分支合并、远程协作、历史检索与事故抢救（深度阅读模式）。",
+    "description": "看懂 .git 底层对象库与三棵树之后，再也不怕合并冲突与误回退：彻底掌握分支指针、安全推送铁律与 reflog 事故抢救（深度精读）。",
     "difficulty": "Beginner",
     "category": "git",
     "scenarios": [
@@ -503,7 +503,7 @@
   {
     "id": "cloud-native-reading",
     "title": "Kubernetes 与容器网络拓展阅读",
-    "description": "将 Linux 底层进程、存储与网络知识延伸至云原生世界：涵盖单节点架构、RBAC 面板、PV/PVC 存储与流量暴露（深度阅读模式）。",
+    "description": "把 Linux 进程、存储与网络内功延伸到云原生战场：吃透 K8s 单节点排查、RBAC 最小权限边界、PV/PVC 动态卷与 Service 流量链路（深度精读）。",
     "difficulty": "Intermediate",
     "category": "extension",
     "scenarios": [

@@ -1,20 +1,20 @@
 {
   "title": "8. 环境变量：env 与 export 继承机制",
-  "description": "深入理解 execve() 环境变量传递树、Shell 局部变量与导出变量隔离、/proc/<PID>/environ 真相与 PATH 安全红线。",
+  "description": "用实机探测脚本验证 execve() 环境变量单向继承边界，区分 Shell 局部变量与 export 导出变量，并用 env -i 复现洁净调度环境。",
   "details": {
     "setup": "cat > /root/env_demo.sh << 'EOF'\n#!/bin/sh\necho \"[child PID=$$] LOCAL_ONLY=${LOCAL_ONLY:-<none>}\"\necho \"[child PID=$$] APP_ENV=${APP_ENV:-<none>}\"\necho \"[child /proc/$$/environ] $(cat /proc/$$/environ | tr '\\0' '\\n' | grep '^APP_ENV=' || echo '<none>')\"\nEOF\nchmod +x /root/env_demo.sh",
     "steps": [
       {
-        "title": "环境变量继承树与子进程隔离实操",
+        "title": "环境变量继承边界与 env -i 隔离实操",
         "text": "step1.md",
         "check": {
-          "description": "使用 env 检查当前环境，通过 export 导出 APP_ENV=\"production\" 并验证子进程继承隔离",
+          "description": "查看当前导出环境，用 export 导出 APP_ENV=\"production\" 并验证父子进程变量隔离边界",
           "commandPatterns": [
             "(?:^|[;&|\\s])env\\b",
             "(?:^|[;&|\\s])export\\s+APP_ENV="
           ],
           "shell": "env | grep -q '^APP_ENV=production$'",
-          "hint": "请先执行 env 查看环境变量，并执行 export APP_ENV=\"production\"（不要在父 Shell 中覆盖为其他值）后再点击验证。"
+          "hint": "请先执行 env 查看导出变量，再运行 export APP_ENV=\"production\"（注意验证前不要在父 Shell 中覆盖它的值），观察子进程输出后点击验证。"
         }
       }
     ]

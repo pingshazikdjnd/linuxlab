@@ -1,30 +1,30 @@
 {
   "title": "11. 闪电搜寻：locate、find 与 which",
-  "description": "实操 find 替代定位与 which/PATH 探测，深入理解 mlocate 索引架构与命令解析优先级。",
+  "description": "从磁盘 I/O 保护与命令解析优先级切入，实操限定范围的 find 与 which/$PATH/type 探测，深入剖析 mlocate/plocate 离线索引架构与脚本依赖检查规范。",
   "details": {
     "setup": "rm -rf /root/lab_locate; mkdir -p /root/lab_locate/etc_mock /root/lab_locate/bin_mock; printf 'server_name demo;\\n' > /root/lab_locate/etc_mock/nginx.conf; printf 'export APP_ENV=prod\\n' > /root/lab_locate/etc_mock/app_profile.sh; printf '#!/bin/sh\\necho \"custom mytool ok\"\\n' > /root/lab_locate/bin_mock/mytool; chmod 755 /root/lab_locate/bin_mock/mytool",
     "steps": [
       {
-        "title": "索引定位 vs 实时遍历：mlocate 架构与 find 实操",
+        "title": "离线索引 vs 实时遍历：mlocate 架构与 find 实操",
         "text": "step1.md",
         "check": {
-          "description": "使用 find 在系统目录与实验工作区按文件名模式快速定位目标文件",
+          "description": "在系统目录与实验工作区使用限定范围的 find 按文件名精准定位目标",
           "commandPatterns": [
             "(?:^|[;&|\\s])find\\s+"
           ],
-          "hint": "请在右侧终端执行 find /etc -name \"*profile*\" 2>/dev/null 或 find /root/lab_locate -name \"*.conf\"。"
+          "hint": "排查时切忌盲跑 find /：请在右侧终端运行 find /etc -name \"*profile*\" 2>/dev/null 屏蔽权限噪音，再跑 find /root/lab_locate -name \"*.conf\" 定位实验配置。"
         }
       },
       {
-        "title": "命令解析链路：which、$PATH 与 type/whereis 对照",
+        "title": "命令解析链：which、$PATH 与 type/whereis 对照",
         "text": "step2.md",
         "check": {
-          "description": "使用 which 探测可执行路径，并用 type 或 command -v 区分内建命令与外部二进制",
+          "description": "用 which 探测可执行文件落盘路径，并用 type 或 command -v 识别内建命令与真实解析顺序",
           "commandPatterns": [
             "(?:^|[;&|\\s])which\\s+",
             "(?:^|[;&|\\s])(?:type|command\\s+-v)\\s+"
           ],
-          "hint": "请执行 which ls sh grep 查看路径，并执行 type cd ls 或 command -v tar 观察命令解析类型。"
+          "hint": "本步需验证两条排查链路：先运行 which ls sh grep 查看 $PATH 命中位置，再运行 type cd ls 或 command -v tar 区分 Shell 内建命令与外部二进制。"
         }
       }
     ]

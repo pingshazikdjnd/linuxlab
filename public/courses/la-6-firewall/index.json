@@ -1,14 +1,14 @@
 {
   "title": "6. 铁壁防御：Netfilter 与 iptables 防火墙",
-  "description": "深入理解 Linux 内核 Netfilter 四表五链报文流向、iptables 规则审计、精准访问控制策略与防锁死避坑。",
+  "description": "看穿内核 Netfilter 四表五链数据流向，掌握 iptables 规则审计、有状态放行、Docker 兼容要点与远程防 SSH 锁死铁律。",
   "details": {
     "steps": [
       {
-        "title": "Netfilter 四表五链架构与规则审计",
+        "title": "Netfilter 四表五链与规则审计",
         "text": "step1.md"
       },
       {
-        "title": "精准封锁/放行策略、持久化与防锁死避坑",
+        "title": "有状态策略、持久化与防 SSH 锁死铁律",
         "text": "step2.md"
       }
     ]

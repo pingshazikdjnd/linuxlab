@@ -1,14 +1,14 @@
 {
   "title": "1. 万物起源：配置层级与仓库初始化",
-  "description": "掌握 Git 配置作用域与身份审计规范，解剖 .git 内部对象目录结构。",
+  "description": "拆解 Git 配置作用域与 includeIf 多身份隔离，解剖 .git 对象库与忽略规则边界。",
   "details": {
     "steps": [
       {
-        "title": "配置层级与身份审计 (git config)",
+        "title": "配置层级、身份审计与多身份隔离 (git config)",
         "text": "step1.md"
       },
       {
-        "title": "仓库初始化与 .git 目录解剖 (git init)",
+        "title": "仓库初始化、.git 目录解剖与忽略边界 (git init)",
         "text": "step2.md"
       }
     ]

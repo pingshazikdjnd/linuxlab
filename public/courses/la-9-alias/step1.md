@@ -1,10 +1,21 @@
-> 💡 **实验预置说明**：系统已在 `/root/alias_lab` 准备了普通文件与隐藏文件 `.env.secret`，方便直观对比 `ls` 与 `alias ll='ls -la'` 的行为差异。
+> 💡 **实验预置说明**：系统已在 `/root/alias_lab` 准备好普通文件与隐藏文件 `.env.secret`，方便直观对比原生 `ls` 与 `alias ll='ls -la'` 的行为差异。
 
-`alias`（命令别名）并不是操作系统内核机制，也不是独立可执行程序，而是 **Shell 词法解析器（Lexer / Parser）内建的文本宏替换机制**。每当你敲下一行命令，Shell 在进行变量展开、通配符展开与查找 `PATH` **之前**，会先检查命令行的**第一个单词**（以及前一个别名末尾带空格时的下一个单词）是否命中别名表——若命中，就先做纯字符串替换，再重新交给解析器继续解析。
+在测试机习惯了系统预置的 `alias rm='rm -i'`，以为误敲删除总有确认弹窗兜底，结果某天登进一台精简生产容器一回车就把关键目录抹得一干二净；反过来，在定时脚本里随手写了平时敲顺手的 `ll`，上线一跑却报 `ll: not found`。摸清 `alias` 的本质，两类坑都能一眼绕开。
+
+`alias` 既不是内核机制也不是外部程序，而是 **Shell 词法解析阶段的内建文本宏替换**：在变量展开、通配符展开与搜索 `PATH` 之前，Shell 先检查命令行首词是否命中别名表——命中就原样替换成字符串，再交回解析器继续处理：
+
+~~~text
+  用户输入命令 ──▶ POSIX Shell 解析优先级（由高到低）
+                   [1] alias 别名 (仅交互式 Shell 生效，词法首词纯文本替换)
+                   [2] Shell 关键字 (if / for / while / case)
+                   [3] Shell 函数 (Function，支持 $1/$2 位置参数)
+                   [4] 内建命令 (Builtin，如 cd / export / echo)
+                   [5] $PATH 外部程序 (/bin/ls /usr/bin/awk ...)
+~~~
 
 ## 1. 实战 A：定义别名并用 `type` 透视命令真实来源
 
-为高频长命令 `ls -la` 创建简短别名 `ll`，用 `type` 查看 Shell 眼中的真实解析优先级，并在 `/root/alias_lab` 上验证效果：
+为高频命令 `ls -la` 定义别名 `ll`，用 `type` 验明正身，再在 `/root/alias_lab` 验证展开效果：
 
 ```bash
 alias ll='ls -la'
@@ -24,13 +35,11 @@ drwxr-xr-x    3 root     root          1024 ... ..
 -rw-r--r--    1 root     root            18 ... deploy.sh
 ~~~
 
-在 POSIX Shell 中，命令解析优先级从高到低依次为：**`alias`（别名） → Shell 关键字（`if`/`for`） → Shell 函数（Function） → 内建命令（Builtin） → 外部可执行程序（`$PATH`）**。正因别名排在最前面，它甚至可以“劫持”原生系统命令（例如很多 RHEL/CentOS 发行版默认预置 `alias rm='rm -i'`）。
+正因为 `alias` 排在解析链最顶端，它甚至可以“同名覆盖”原生系统命令（例如不少 RHEL/Rocky 主机默认对 `root` 预置 `alias rm='rm -i'`）。
 
-## 2. 实战 B：临时绕过别名的两种标准写法
+## 2. 实战 B：临时绕过别名的两种标准姿势
 
-假设线上主机把 `rm` 设成了 `alias rm='rm -i'`，你想一次性批量清理而不被提示几百次确认，又不想删掉全局别名，如何跳过别名展开直接调用原始命令？
-
-先临时把 `ls` 覆盖为 `ls -la`，然后分别用 **反斜杠转义（`\ls`）** 与 **`command` 内建指令** 临时绕过别名：
+当系统把 `ls` 或 `rm` 包装成交互别名，而你只想**单次跳过别名、直调底层命令**又不想撤销全局配置时，记住两种标准绕过写法——**反斜杠转义（`\ls`）** 与 **`command` 内建指令**：
 
 ```bash
 alias ls='ls -la'
@@ -44,17 +53,13 @@ unalias ls
 ```{{exec}}
 
 **预期输出 / 观察要点**：
-- 第一段 `ls /root/alias_lab` 展开了别名，列出长格式及隐藏文件 `.env.secret`。
-- 第二段 `\ls` 和第三段 `command ls` 均跳过了别名表，直接执行 `/bin/ls`，只输出简洁的 `app.conf  deploy.sh`。
-- 原理：加上反斜杠（或单/双引号 `'ls'`）后，词法分析器在展开阶段看到的单词带有引用标记，不触发别名查表；而 `command` 内建指令会显式跳过别名与函数，直奔内建/外部命令。
+- 第一段 `ls /root/alias_lab` 触发别名展开，打印长列表及隐藏文件 `.env.secret`。
+- 第二段 `\ls` 与第三段 `command ls` 均绕过别名直调 `/bin/ls`，只输出简洁的 `app.conf  deploy.sh`。
+- 原理：加上反斜杠（或单/双引号 `'ls'`）会给单词打上引用标记，跳过词法别名查表；而 `command` 内建指令则显式跳过别名与 Shell 函数，直奔内建或外部程序。
 
-## 3. 实战 C：验证子 Shell / 脚本不继承别名 + 撤销与持久化
+## 3. 实战 C：验证子进程/脚本不继承别名 + 撤销与持久化
 
-根据 POSIX 规范，**别名仅存在于当前交互式 Shell 内存中**：
-1. 既不会像 `export` 变量那样传给子进程；
-2. 在非交互式脚本（`sh script.sh`）中也默认禁用别名展开。
-
-亲自验证新启动的 `sh -c` 子进程无法识别 `ll`，并练习用 `unalias` 撤销临时别名、将 `ll` 写入启动配置文件 `~/.profile` 实现持久化：
+POSIX 规定**别名只存活在当前交互式 Shell 内存中**：既不会随 `export` 传给子进程，在非交互脚本里也默认关闭展开。亲自验证 `sh -c` 子进程认不出 `ll`，再演练 `unalias` 清理临时别名并将 `ll` 写入 `~/.profile` 持久化：
 
 ```bash
 sh -c 'type ll 2>&1 || true'
@@ -66,14 +71,23 @@ cat ~/.profile
 ```{{exec}}
 
 **预期输出 / 观察要点**：
-- `sh -c 'type ll ...'` 会报告 `ll: not found`，坐实“脚本不能依赖交互别名”。
-- `tmp_hi` 输出 `hello` 后被 `unalias tmp_hi` 干净卸载。
-- `~/.profile` 中已写入 `alias ll='ls -la'`（当前虚拟机的登录 Shell 是 BusyBox `ash`，登录时读取 `/etc/profile` 与 `~/.profile`；在完整发行版的 Bash 下通常写入 `~/.bashrc`，Zsh 下写入 `~/.zshrc`，修改后通过 `. ~/.profile` 或 `source ~/.bashrc` 立即生效）。
+- `sh -c 'type ll ...'` 提示 `ll: not found`，印证脚本绝不能依赖交互别名。
+- `tmp_hi` 输出 `hello` 后被 `unalias tmp_hi` 干净移除。
+- `alias ll='ls -la'` 已落盘 `~/.profile`（当前虚拟机的登录 Shell 是 BusyBox `ash`，登录读取 `/etc/profile` 与 `~/.profile`；完整发行版 Bash 写 `~/.bashrc`、Zsh 写 `~/.zshrc`，改完用 `. ~/.profile` 或 `source ~/.bashrc` 立即生效）。
 
 > ❌ **生产环境两大经典反模式**
-> 1. **在个人环境中给危险命令设“伪安全”别名形成肌肉依赖**：比如在测试机设了 `alias rm='rm -i'` 或 `alias cp='cp -i'`，久而久之习惯了不检查路径直接敲 `rm *` 靠确认弹窗兜底；某天登录一台没设该别名的生产容器或极简主机，一回车直接把核心数据删个精光！**安全操作靠敬畏与 `--dry-run`，绝不能依赖别名兜底。**
-> 2. **把带参数逻辑的复杂需求硬塞进 `alias`**：`alias` 只是纯前缀字符串替换，无法接收位置参数（如 `$1`、`$2`）。只要逻辑需要传参、判断或管道中间插值，立刻改写为 **Shell 函数（Function）**：
+> 1. **依赖 `alias rm='rm -i'` 养成危险肌肉记忆**：平时靠弹窗兜底随手敲 `rm *`，一旦换到没有该别名的容器或生产极简主机，一回车直接酿成删库事故。安全靠核对路径与先预览，绝不靠别名保命。
+> 2. **硬把需要传参的逻辑塞进 `alias`**：`alias` 只是前置字符串替换，无法把 `$1`/`$2` 嵌到命令中间；凡涉及传参、条件判断或复用管道，立刻改写为 **Shell 函数**：
 >    ~~~bash
 >    # 正确示范：需要传参时定义函数而非 alias
 >    mkcd() { mkdir -p "$1" && cd "$1"; }
 >    ~~~
+
+> 🧠 **核心直觉**：`alias` 只是当前交互式 Shell 词法层的首词文本替换，不传给子进程、不接位置参数；单次绕过用 `\cmd` 或 `command cmd`，复杂逻辑交给 Shell 函数。
+
+<details class="micro-quiz">
+<summary>🤔 现场微思考：有人定义了 <code>alias mkcd='mkdir -p $1 &amp;&amp; cd $1'</code>，为什么执行 <code>mkcd demo</code> 时既建不出 <code>demo</code> 目录还会报错？</summary>
+
+因为 `alias` 只做**命令首词的纯文本替换**，压根不解析位置参数 `$1`！执行 `mkcd demo` 时，Shell 会把它机械展开成 `mkdir -p $1 && cd $1 demo`——如果当前交互式 Shell 里 `$1` 为空，命令瞬间崩成 `mkdir -p && cd demo` 直接报错。凡是参数需要插在命令中间或复用多次的场景，必须改用 Shell 函数 `mkcd() { mkdir -p "$1" && cd "$1"; }`。
+
+</details>

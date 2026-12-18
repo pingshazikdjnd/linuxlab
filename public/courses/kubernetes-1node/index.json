@@ -1,19 +1,19 @@
 {
   "title": "Kubernetes 单节点集群架构与 Pod 巡检",
-  "description": "理解 Kubernetes 控制面与工作节点核心组件协作原理，掌握 Pod 生命周期与命名空间排查实战。",
+  "description": "拆解控制面与节点组件协作链路、单节点污点陷阱，掌握异常 Pod 四步排障与日常巡检清单。",
   "details": {
     "intro": {
-      "title": "单节点集群与控制面组件架构",
+      "title": "单节点控制面架构与污点排障",
       "text": "intro.md"
     },
     "steps": [
       {
-        "title": "Pod 生命周期与 kubectl 命名空间排查实战",
+        "title": "命名空间视图、Pod 状态机与异常四步定位",
         "text": "step1.md"
       }
     ],
     "finish": {
-      "title": "集群日常巡检速查总结",
+      "title": "生产巡检速查与 Distroless 调试",
       "text": "finish.md"
     }
   }

@@ -1,6 +1,6 @@
 {
   "title": "13. 文本计量与管道统计：wc",
-  "description": "剖析 wc 流式 I/O 计数机制、换行符边界陷阱与 UTF-8 字节差异，掌握脚本化与管道错误计数实战。",
+  "description": "从监控脚本漏算末行与中文长度偏差切入，剖析 wc 流式 I/O 计数、POSIX 换行契约与 UTF-8 字节差异，掌握脚本化与管道错误计数实战。",
   "details": {
     "setup": "mkdir -p /root/wc_lab\ncat << 'EOF' > /root/wc_lab/app.log\n2026-05-01 09:00:01 INFO  boot service=api-gw\n2026-05-01 09:00:03 INFO  listen addr=:8080\n2026-05-01 09:01:12 WARN  cache miss key=user:42\n2026-05-01 09:01:18 ERROR db timeout pool=primary\n2026-05-01 09:01:20 INFO  retry attempt=1\n2026-05-01 09:01:25 ERROR db timeout pool=primary\n2026-05-01 09:02:00 INFO  fallback mode=readonly\n2026-05-01 09:02:44 WARN  high latency ms=890\n2026-05-01 09:03:10 INFO  health ok\n2026-05-01 09:04:02 ERROR upstream reset addr=10.0.2.15\n2026-05-01 09:04:05 INFO  circuit open svc=billing\n2026-05-01 09:05:00 WARN  queue depth=512\n2026-05-01 09:05:19 ERROR upstream reset addr=10.0.2.15\n2026-05-01 09:06:00 INFO  circuit half-open\n2026-05-01 09:06:12 INFO  health ok\nEOF\nprintf 'line1\\nline2\\nline3' > /root/wc_lab/no_newline.txt\nprintf 'Linux运维\\n' > /root/wc_lab/utf8_sample.txt\nrm -f /root/wc_lab/error_count.txt",
     "steps": [
@@ -8,10 +8,10 @@
         "title": "wc 行/词/字节计量与管道实战",
         "text": "step1.md",
         "check": {
-          "description": "实践 wc 行/词/字节统计，并通过管道将 app.log 中的 ERROR 行数写入 /root/wc_lab/error_count.txt",
+          "description": "实践 wc 行/词/字节统计与重定向纯数字输出，并将 app.log 的 ERROR 行数写入 /root/wc_lab/error_count.txt",
           "shell": "[ -f /root/wc_lab/error_count.txt ] && grep -q '^ *4$' /root/wc_lab/error_count.txt",
           "commandPatterns": ["wc\\b"],
-          "hint": "请执行 grep 'ERROR' /root/wc_lab/app.log | wc -l > /root/wc_lab/error_count.txt，并用 wc -l 统计 /etc/passwd 行数。"
+          "hint": "验收会检查 /root/wc_lab/error_count.txt 中是否写入了数字 4：请执行 grep 'ERROR' /root/wc_lab/app.log | wc -l > /root/wc_lab/error_count.txt，并顺手用 wc -l /etc/passwd 查看账户总数。"
         }
       }
     ]

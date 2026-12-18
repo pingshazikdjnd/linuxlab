@@ -1,10 +1,36 @@
 > ⚠️ **环境适配说明**：当前学习虚拟机采用 Buildroot + BusyBox 1.21.1 + Linux 2.6.34（32 MB 内存）。本机 `free` 仅支持 `-b/-k/-m/-g`（不支持 GNU `free -h`），且 Linux 2.6.34 的 `/proc/meminfo` 尚未引入 3.14+ 的 `MemAvailable` 字段。下方实操完全适配本机，并附带生产环境 GNU/Linux 对照。
 
-## 为什么「可用内存只剩几百 MB」往往是虚惊一场？
+## 凌晨告警现场：可用内存只剩 2%，到底是不是内存泄漏？
 
-线上救火最经典的误判之一，就是新人盯着监控面板里的 `free`（完全未分配的空闲页）只剩 2% 就拉响 P0 警报。事实上，Linux 内存管理的核心哲学是 **“闲置的物理内存等于浪费”**——内核会把空闲物理页积极地用于缓存磁盘数据，以换取数量级的 I/O 加速。
+凌晨 02:30，监控群突然刷屏：**`[P1] prod-api-03 物理空闲内存 free 仅剩 2.1%！`**。新手往往瞬间拉响 P0 警报甚至准备重启节点，但资深 SRE 登录后的第一动作却是看一眼 **Page Cache** 与 **`MemAvailable`**——因为九成情况下，这只是一次虚惊一场。
 
-判断机器是否真正面临内存压力，必须拆开三块核心账本：
+Linux 内存管理的核心哲学是 **“闲置的物理内存等于浪费”**——内核会把空闲物理页积极地用于缓存磁盘文件与元数据，以换取数量级的 I/O 加速。判断机器是否真正告急，必须先跑通下面这张内存排障决策树：
+
+~~~text
+[ 告警：监控显示 MemFree 极低 / 业务延迟抖动 / 进程闪退 ]
+                           │
+                           ▼
+            查 free -h 的 available（或估算可回收池）
+           ┌───────────────┴───────────────┐
+           ▼                               ▼
+   available 充裕 (>20%)            available 持续逼近 0 (<5%)
+   (虚惊：内核在积极做缓存)                    │
+   └── 无需重启、严禁 drop_caches             ▼
+                                 查 /proc/meminfo 细项账本
+                ┌──────────────────────────┼──────────────────────────┐
+                ▼                          ▼                          ▼
+     进程 Anon RSS 持续暴涨        Cached 高但 available 低     SUnreclaim 持续单调上涨
+     (业务内存泄漏 / 流量突增)      (查 Shmem: /dev/shm 占满)   (内核 Slab / 驱动 / Socket 泄漏)
+                │
+                ▼
+     内核自救防线逐级触发：
+     [低水位] kswapd 后台异步回收 ──▶ [min 水位] Direct Reclaim 同步阻塞(%sys 飙升)
+                                                    │
+                                                    ▼ (彻底无页可回收)
+                                         OOM Killer 发送 SIGKILL（查 dmesg 破案）
+~~~
+
+拆解内核真实内存账本，只需盯紧这四块核心区域：
 
 | 内存区域 | 内核本质 | 内存紧张时能否立即回收 |
 | --- | --- | --- |
@@ -30,7 +56,7 @@ free -m
 
 ## 实操二：深入 `/proc/meminfo` 拆解内核真实账本
 
-`free` 只是把 `/proc/meminfo` 的数据做了二次汇总。线上出现“所有进程 RSS 加起来远小于已用内存”的疑难杂症（如 Slab 暴涨、tmpfs 占满、内核页表泄漏）时，必须直接读 `/proc/meminfo`：
+`free` 只是把 `/proc/meminfo` 的数据做了二次汇总。线上出现“所有进程 RSS 加起来远小于已用内存”的疑难杂症（如 Slab 暴涨、`tmpfs` 占满、内核页表泄漏）时，必须直接读 `/proc/meminfo`：
 
 ```bash
 grep -E "MemTotal|MemFree|Buffers|Cached|SwapTotal|SwapFree|Dirty|Slab|SReclaimable|SUnreclaim" /proc/meminfo
@@ -47,15 +73,18 @@ grep -E "MemTotal|MemFree|Buffers|Cached|SwapTotal|SwapFree|Dirty|Slab|SReclaima
 
 > 💡 **GNU/Linux 生产环境对照**：Linux 3.14+ 的 `/proc/meminfo` 会直接输出 **`MemAvailable`**。它比简单相加更精确——内核会扣除用于紧急分配的低水位线（`low watermark`），且只统计真正容易回收的 Active/Inactive File LRU 页与可回收 Slab，不会把锁定在 `tmpfs` / 共享内存（`Shmem`）中的不可回收页错算成可用空间。
 
-## 内核防线：Page Cache 回收与 OOM Killer 机制
+## 内核防线与高危反模式
 
-当业务进程持续申请内存、可用页逼近内核水位线时，Linux 会按以下链路自救：
-
-1. **后台异步回收（`kswapd`）**：当空闲页跌破 `low` 水位，`kswapd` 内核线程被唤醒，静默回收干净的 Page Cache 和 `SReclaimable`，并将脏页回写磁盘。
-2. **直接内存回收（Direct Reclaim）**：若分配速率超过 `kswapd` 回收速度、跌破 `min` 水位，业务进程自身在 `malloc`/缺页异常时会被**同步阻塞**去帮内核回收页面——此时线上表现为 **CPU 的 `%sys` 飙升、接口 P99 延迟毛刺**。
-3. **触发 OOM Killer**：彻底无页可回收且无 Swap 可换出时，内核调用 `out_of_memory()`，依据每个进程的 `oom_score`（受内存占比和 `/proc/<pid>/oom_score_adj` 权重控制，范围 `-1000` 到 `1000`，`-1000` 为豁免）选出“得分最高”的进程发送不可捕获的 `SIGKILL`，并在内核日志（`dmesg`）留下案发现场。
+当业务进程持续申请内存、可用页逼近内核水位线时，Linux 会依次触发 **后台异步回收（`kswapd`）** → **同步直接回收（Direct Reclaim，导致 `%sys` 飙升、P99 延迟毛刺）** → **OOM Killer 斩杀**（内核按进程内存占比与 `/proc/<pid>/oom_score_adj`（`-1000` 到 `1000`，`-1000` 为豁免）计算 `oom_score`，向得分最高者发 `SIGKILL` 并在 `dmesg` 留下案发现场）。
 
 > ❌ **线上反模式：定时 `crontab` 执行 `echo 3 > /proc/sys/vm/drop_caches`**
 > 许多老旧运维脚本会因为看到 `free` 偏低就定时清缓存。这会把热点文件与索引全部踢出内存，导致随后几分钟数据库与 Web 服务发生**磁盘读放大雪崩**，响应时间瞬间翻倍。除非做存储基准压测或排查特定内核缓存问题，生产环境**严禁定期清缓存**！
 
-> ✅ **SRE 排查速查**：在现代生产环境，如果发现 `Cached` 很高但 `MemAvailable` 很低，优先检查 `Shmem`（`tmpfs` `/dev/shm` 或大段 POSIX 共享内存会被计入 `Cached`，但**不可回收**！）和 `SUnreclaim`。
+<details class="micro-quiz">
+<summary>🤔 现场微思考：一台 64 GiB 生产机 <code>free -h</code> 显示 <code>used</code> 仅 14 GiB、<code>buff/cache</code> 高达 48 GiB，但 <code>available</code> 却只剩 2 GiB 且频繁触发 OOM，最可能漏查了 <code>/proc/meminfo</code> 里的哪一项？</summary>
+
+最常见元凶是 **`Shmem`（共享内存 / `tmpfs`）** 或 **`SUnreclaim`（不可回收内核 Slab）**。Linux 会把挂载在 `/dev/shm`、`/run` 等 `tmpfs` 内存盘上的文件以及 POSIX/SysV 共享内存统一计入 `Cached`，但它们承载的是进程真实数据，内核**无法直接丢弃回收**，因此不计入 `MemAvailable`。排障时立即核对 `df -h -t tmpfs` 与 `grep -E "Shmem|SUnreclaim" /proc/meminfo` 即可真相大白。
+
+</details>
+
+> 🧠 **核心直觉**：内存告急只看 `MemAvailable` 而非 `MemFree`；一旦发现 `Cached` 很高但 `available` 见底，第一时间追查 `Shmem`（`tmpfs`）与 `SUnreclaim` 不可回收内核账本。

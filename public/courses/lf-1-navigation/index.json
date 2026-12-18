@@ -1,41 +1,41 @@
 {
   "title": "1. 目录漫游：文件系统导览",
-  "description": "掌握 pwd、ls 与 cd，理解进程工作目录、FHS 目录树与路径解析机制。",
+  "description": "通过 pwd、ls 与 cd 实战，吃透进程工作目录（CWD）、FHS 目录树与路径解析机制，避开相对路径与目录遍历踩坑。",
   "details": {
     "setup": "rm -rf /root/lab_nav; mkdir -p /root/lab_nav/configs /root/lab_nav/logs /root/lab_nav/scripts; printf 'port=8080\\nmode=dev\\n' > /root/lab_nav/configs/app.conf; printf 'API_TOKEN=demo-only\\n' > /root/lab_nav/configs/.env; printf 'boot completed\\n' > /root/lab_nav/logs/boot.log",
     "steps": [
       {
-        "title": "定位当前坐标：pwd 与进程工作目录",
+        "title": "定位进程坐标：pwd 与工作目录本质",
         "text": "step1.md",
         "check": {
-          "description": "使用 pwd 确认当前进程的工作目录",
+          "description": "执行 pwd 确认当前 Shell 进程的工作目录",
           "commandPatterns": [
             "(?:^|[;&|\\s])pwd(?:\\s|$)"
           ],
-          "hint": "请在右侧终端输入 pwd 并按回车执行。"
+          "hint": "验证未检测到 pwd 执行记录：请在右侧终端敲入 pwd 并回车，确认它返回 /root 后再点验证。"
         }
       },
       {
-        "title": "透视目录结构：ls 与 POSIX 选项规范",
+        "title": "透视目录详情：ls 与 POSIX 短选项",
         "text": "step2.md",
         "check": {
-          "description": "使用包含 -l 与 -a 选项的 ls 查看目录详情与隐藏文件",
+          "description": "使用同时包含 -l 与 -a 的 ls 命令查看目录详情与隐藏文件",
           "commandPatterns": [
             "(?:^|[;&|\\s])ls\\b.*\\s-[a-zA-Z]*a",
             "(?:^|[;&|\\s])ls\\b.*\\s-[a-zA-Z]*l"
           ],
-          "hint": "请在右侧终端执行 ls -la /root/lab_nav/configs，观察隐藏文件 .env 与详细属性列。"
+          "hint": "验证需要同时检测到 -l 与 -a 选项（如 ls -la /root/lab_nav/configs）：请排查是否漏了 -a（无法显示隐藏文件 .env）或漏了 -l（无法显示详细属性列）。"
         }
       },
       {
-        "title": "在目录树中穿梭：cd 与路径解析",
+        "title": "穿梭目录树：cd 与路径解析防坑",
         "text": "step3.md",
         "check": {
-          "description": "使用 cd 在目录树中完成绝对路径、上级目录与返回切换",
+          "description": "使用 cd 完成绝对路径跳转、上级目录回退与历史目录切换",
           "commandPatterns": [
             "(?:^|[;&|\\s])cd\\s+"
           ],
-          "hint": "请在右侧终端依次执行本步的 cd 切换命令（如 cd /root/lab_nav/configs、cd ..、cd -）。"
+          "hint": "验证未检测到带目标路径的 cd 命令：请依次执行 cd /root/lab_nav/configs、cd .. 与 cd -，观察 pwd 输出随切换变化后再点验证。"
         }
       }
     ]

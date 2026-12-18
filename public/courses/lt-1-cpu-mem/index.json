@@ -1,31 +1,31 @@
 {
   "title": "1. 资源告急：CPU 与内存排查",
-  "description": "服务卡顿、响应飙升或进程被神秘斩杀？从内存 Page Cache / OOM Killer 机制到 CPU Load Average 调度队列，建立完整的资源救火诊断链。",
+  "description": "凌晨告警主机可用内存跌破 5%、Load Average 飙红？从 Page Cache / OOM Killer 机制到 CPU 调度队列拆解，建立一线 SRE 资源救火决策链。",
   "details": {
     "steps": [
       {
-        "title": "内存深度诊断：free -m 与 /proc/meminfo",
+        "title": "内存告急诊断：free -m 与 /proc/meminfo 账本拆解",
         "text": "step1.md",
         "check": {
-          "description": "在右侧终端执行 free -m 查看内存概览，并查阅 /proc/meminfo 细项指标",
+          "description": "在右侧终端运行 free -m 摸底内存概览，并查阅 /proc/meminfo 核对可回收缓存与脏页细项",
           "commandPatterns": [
             "(?:^|[;&|\\s])free(?:\\s|$)",
             "/proc/meminfo"
           ],
-          "hint": "请依次在右侧终端执行 free -m 和查看 /proc/meminfo 的命令后再点击验证。"
+          "hint": "SRE 排障第一步先拿现场账本：请在右侧终端依次执行 free -m 与 /proc/meminfo 筛选命令，观察 Buffers/Cached 后再点击验证。"
         }
       },
       {
-        "title": "CPU 负载与核心数诊断：uptime、top 与 /proc/cpuinfo",
+        "title": "高负载分流诊断：uptime、/proc/cpuinfo 与 top 快照",
         "text": "step2.md",
         "check": {
-          "description": "使用 uptime 观察 Load Average、统计 /proc/cpuinfo 逻辑核数，并运行 top 查看实时进程占用",
+          "description": "用 uptime 看 Load Average 趋势、统计 /proc/cpuinfo 逻辑核数，并用 top 拆解 CPU 时间片去向",
           "commandPatterns": [
             "(?:^|[;&|\\s])uptime(?:\\s|$)",
             "/proc/cpuinfo",
             "(?:^|[;&|\\s])top(?:\\s|$)"
           ],
-          "hint": "请先在右侧终端执行 uptime、grep -c ^processor /proc/cpuinfo 以及 top -b -n 1 | head -n 15（若运行交互式 top 请先按 q 退出）。"
+          "hint": "脱离核数谈负载都是空谈：请依次执行 uptime、grep -c ^processor /proc/cpuinfo 与 top -b -n 1 | head -n 15（若开了交互式 top 先按 q 退出）再验证。"
         }
       }
     ]

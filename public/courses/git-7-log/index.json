@@ -1,10 +1,10 @@
 {
   "title": "7. 时光回溯：DAG 图谱检索与故障溯源",
-  "description": "掌握提交图谱定制视图、区间语法与 Pickaxe 检索，熟练运用 git blame 与 git bisect 定位线上缺陷。",
+  "description": "驾驭 DAG 提交图谱、区间过滤与 Pickaxe 检索，用 git blame 与 bisect 分钟级锁定线上缺陷。",
   "details": {
     "steps": [
       {
-        "title": "DAG 提交图谱检索、定制格式与 bisect/blame 溯源思路",
+        "title": "DAG 图谱检索、Pickaxe 与 bisect 缺陷溯源 (log / blame / bisect)",
         "text": "step1.md"
       }
     ]

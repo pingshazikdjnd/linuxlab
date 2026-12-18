@@ -1,20 +1,20 @@
 {
   "title": "14. 任务调度：前后台作业控制",
-  "description": "深入理解 Shell 进程组与控制终端机制，实操 &、jobs、bg、fg 与 SIGSTOP/SIGCONT 作业状态切换。",
+  "description": "看懂 TTY 前台/后台进程组与作业状态流转，实操 &、jobs、SIGSTOP 挂起、bg 恢复与日志重定向，划清 Shell 作业与断线保活的界线。",
   "details": {
     "setup": "mkdir -p /root/jobs_lab\ncat > /root/jobs_lab/worker.sh << 'EOF'\n#!/bin/sh\ni=1\nwhile [ $i -le 30 ]; do\n  echo \"[worker] heartbeat #$i at $(date '+%H:%M:%S')\"\n  i=$((i + 1))\n  sleep 2\ndone\nEOF\nchmod +x /root/jobs_lab/worker.sh",
     "steps": [
       {
-        "title": "前后台作业控制：&、jobs、fg、bg 与信号状态实操",
+        "title": "前后台作业调度、信号状态切换与输出重定向实操",
         "text": "step1.md",
         "check": {
-          "description": "使用 & 启动后台作业、通过 jobs 查看作业表，并用 bg 或 fg 切换作业状态",
+          "description": "实操 & 后台启动、jobs 状态观察、挂起/恢复（bg/fg）状态流转与输出重定向",
           "commandPatterns": [
             "&",
             "(?:^|[;&|\\s])jobs\\b",
             "(?:^|[;&|\\s])(?:bg|fg)\\b"
           ],
-          "hint": "请依次完成后台启动（如 sleep 300 &）、jobs 查看、kill -STOP %1 挂起、bg %1 恢复后台运行，最后清理作业再验证。"
+          "hint": "请按步骤先用 sleep 300 & 启动后台作业，依次执行 jobs、kill -STOP %1、bg %1 观察状态切换，最后清理作业再点击验证。"
         }
       }
     ]

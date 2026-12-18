@@ -1,20 +1,20 @@
 {
   "title": "9. 偷懒神器：alias 别名展开与避坑",
-  "description": "掌握 Shell 词法解析阶段 alias 展开时机、临时绕过别名的两种方法、非交互脚本隔离陷阱与持久化配置。",
+  "description": "看透 Shell 词法解析期的 alias 宏展开优先级，实操定义别名、反斜杠/command 临时绕过、子进程隔离验证与 ~/.profile 持久化。",
   "details": {
     "setup": "mkdir -p /root/alias_lab\nprintf 'DB_PASS=secret\\n' > /root/alias_lab/.env.secret\nprintf 'port=8080\\n' > /root/alias_lab/app.conf\nprintf '#!/bin/sh\\necho ok\\n' > /root/alias_lab/deploy.sh",
     "steps": [
       {
-        "title": "别名展开时机、绕过别名与持久化实操",
+        "title": "别名展开优先级、临时绕过与持久化实操",
         "text": "step1.md",
         "check": {
-          "description": "定义 alias ll='ls -la'、验证别名绕过与 unalias 撤销临时别名，并将 ll 持久化写入 ~/.profile",
+          "description": "定义 alias ll='ls -la'，实操绕过别名与 unalias 撤销临时别名，并将 ll 持久化到 ~/.profile",
           "commandPatterns": [
             "(?:^|[;&|\\s])alias\\s+ll=",
             "(?:^|[;&|\\s])unalias\\b"
           ],
           "shell": "alias ll && grep -q 'alias ll=' ~/.profile",
-          "hint": "请定义 alias ll='ls -la'，练习 unalias 撤销一个临时别名（不要撤销 ll），并将 alias ll='ls -la' 写入 ~/.profile 后点击验证。"
+          "hint": "请先在终端定义 alias ll='ls -la'，练习用 unalias 撤销一个临时别名（注意保留 ll），再将 alias ll='ls -la' 追加写入 ~/.profile 后点击验证。"
         }
       }
     ]

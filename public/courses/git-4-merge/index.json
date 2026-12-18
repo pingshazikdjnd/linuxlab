@@ -1,10 +1,10 @@
 {
   "title": "4. 宇宙融合：合并策略、冲突解析与 Rebase 选型",
-  "description": "掌握 Fast-Forward 与三路合并的底层差异，读懂冲突标记并合理选型 Merge 与 Rebase。",
+  "description": "剖析 Fast-Forward 与三路合并图谱，借助 zdiff3 精准解冲突，守住 Merge 与 Rebase 团队红线。",
   "details": {
     "steps": [
       {
-        "title": "Fast-Forward vs 三路合并、冲突解析与 Merge/Rebase 选型",
+        "title": "合并算法、zdiff3 冲突排解与 Rebase 铁律 (git merge / rebase)",
         "text": "step1.md"
       }
     ]

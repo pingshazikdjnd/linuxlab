@@ -1,10 +1,10 @@
 {
   "title": "6. 推送与拉取：安全同步与强制推送红线",
-  "description": "厘清 fetch 与 pull 的本质区别，掌握非快进拒绝排查与 --force-with-lease 安全推送规范。",
+  "description": "厘清 fetch 与 pull 边界、拆解非快进拒推根因，用 --force-with-lease 守住协作安全底线。",
   "details": {
     "steps": [
       {
-        "title": "推送拉取机制：fetch vs pull 与 --force-with-lease 安全推送规范",
+        "title": "安全同步流与 --force-with-lease 推送铁律 (fetch / pull / push)",
         "text": "step1.md"
       }
     ]

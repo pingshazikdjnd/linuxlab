@@ -1,18 +1,18 @@
 {
   "title": "6. 网络诊断 1：ping 与连通性排查",
-  "description": "网络不通先别慌！从本机协议栈回环自检出发，深入 ICMP Echo 协议、RTT/抖动/TTL 判读，并掌握生产跨网段 traceroute 与 MTR 排障心法。",
+  "description": "跨机房调用突然超时，到底是本机协议栈故障、链路抖动、MTU 黑洞还是端口挂了？从 ICMP 回环实操出发，建立由近及远的分层排障与 MTR 判读体系。",
   "details": {
     "setup": "ip addr add 127.0.0.1/8 dev lo 2>/dev/null || true\nip link set lo up",
     "steps": [
       {
-        "title": "ICMP 协议栈回环实操与跨网段路径排障",
+        "title": "ICMP 协议栈实操、MTU 黑洞与跨网段 MTR 排障",
         "text": "step1.md",
         "check": {
-          "description": "使用 ping -c 4 127.0.0.1 验证本地 TCP/IP 回环协议栈连通性与 RTT 统计",
+          "description": "在右侧终端运行 ping -c 4 127.0.0.1 验证本机 TCP/IP 回环协议栈连通性与 RTT 延迟统计",
           "commandPatterns": [
             "(?:^|[;&|\\s])ping\\s+.*127\\.0\\.0\\.1"
           ],
-          "hint": "请在右侧终端执行 ping -c 4 127.0.0.1 观察回环延迟与丢包统计后再点击验证。"
+          "hint": "分层网络排障永远从本机协议栈起步：请在右侧终端执行 ping -c 4 127.0.0.1（并可继续实操 -s 1024 大包探测）观察 seq、ttl 与 RTT 后再点击验证。"
         }
       }
     ]

@@ -1,19 +1,19 @@
 {
   "title": "Kubernetes 持久化存储：PV、PVC 与 StorageClass",
-  "description": "理解容器临时文件系统与持久化存储抽象，剖析动态卷声明 YAML、挂载验证与 Pending 排障思路。",
+  "description": "理解容器临时层局限与 PV/PVC/StorageClass 解耦模型，掌握动态卷挂载、Pending 排障与数据防丢铁律。",
   "details": {
     "intro": {
-      "title": "容器临时文件系统与持久化存储抽象 (PV/PVC/StorageClass)",
+      "title": "容器临时层局限与 PV/PVC/StorageClass 模型",
       "text": "intro.md"
     },
     "steps": [
       {
-        "title": "动态卷声明 YAML 剖析、Pod 挂载验证与 Pending 排障",
+        "title": "动态卷声明实战、跨 Pod 验证与 Pending 排障",
         "text": "step1.md"
       }
     ],
     "finish": {
-      "title": "生产存储选型与数据备份要点",
+      "title": "生产存储选型、StatefulSet 与数据备份铁律",
       "text": "finish.md"
     }
   }

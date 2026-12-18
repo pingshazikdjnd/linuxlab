@@ -1,10 +1,10 @@
 {
   "title": "13. 断线不掉线：tmux 与 screen 会话持久化",
-  "description": "从 SIGHUP 信号与控制终端机制出发，掌握 tmux / screen 的 C/S 会话持久化架构与高频分屏运维操作对照。",
+  "description": "剖析 SSH 断线触发内核群发 SIGHUP 杀掉任务的根因，对照 nohup、screen、tmux 与 systemd 选型，掌握 tmux 会话持久化实战。",
   "details": {
     "steps": [
       {
-        "title": "SIGHUP 断线杀进程原理与 tmux/screen 会话持久化",
+        "title": "SIGHUP 断线机制与 tmux / screen 会话持久化",
         "text": "step1.md"
       }
     ]

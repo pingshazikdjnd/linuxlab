@@ -1,6 +1,6 @@
 {
   "title": "文本重定向与文件生命周期速通实验",
-  "description": "通过 3 个递进实验贯通 Linux 文件创建、标准输出重定向（> / >>）与永久移除全生命周期，掌握底层 Inode 与文件描述符原理。",
+  "description": "从“误用 > 清空配置”“删完 20GB 日志磁盘却不降”等真实排错现场出发，通过 3 个递进实验贯通文件创建、FD 重定向写入与 unlink 销毁全生命周期。",
   "details": {
     "setup": "mkdir -p /var /etc /root && printf 'temporary-junk-asset\\n' > /var/dont-need-this.png && rm -f /root/my-new-file /etc/my-second-file",
     "intro": {
@@ -12,30 +12,30 @@
         "title": "创建空文件与定位工作目录 (touch)",
         "text": "step1/text.md",
         "check": {
-          "description": "确认位于家目录 /root，并创建空文件 /root/my-new-file",
+          "description": "确认位于家目录 /root，用 touch 创建 0 字节文件 /root/my-new-file 并核查 Inode 元数据",
           "shell": "[ -f /root/my-new-file ]",
           "commandPatterns": ["touch\\b"],
-          "hint": "请先执行 cd ~ 确保位于 /root 目录，再运行 touch /root/my-new-file 创建空文件。"
+          "hint": "若校验未通过，可用 ls -li /root/my-new-file 核实文件是否存在：先执行 cd ~ && pwd 确认处于 /root，再运行 touch /root/my-new-file。"
         }
       },
       {
         "title": "输出重定向覆写与追加 (> / >>)",
         "text": "step2/text.md",
         "check": {
-          "description": "使用输出重定向创建 /etc/my-second-file 并写入包含 amazing 的文本内容",
+          "description": "用输出重定向 > 与 >> 写入 /etc/my-second-file，确认保留首行包含 amazing 的文本",
           "shell": "[ -f /etc/my-second-file ] && grep -q 'amazing' /etc/my-second-file",
           "commandPatterns": ["my-second-file"],
-          "hint": "请执行 echo \"amazing\" > /etc/my-second-file 写入文本，并用 cat /etc/my-second-file 确认内容。"
+          "hint": "若校验失败，请用 cat /etc/my-second-file 检查内容：常见原因是第二条命令把追加 >> 误敲成覆写 >，把第一行的 amazing 截断清零了。请重新执行 echo \"amazing\" > /etc/my-second-file 并用 >> 追加。"
         }
       },
       {
         "title": "核查并永久清除冗余文件 (rm)",
         "text": "step3/text.md",
         "check": {
-          "description": "先核查再删除系统预置的冗余文件 /var/dont-need-this.png",
+          "description": "先用 ls 核查再永久移除预置冗余文件 /var/dont-need-this.png",
           "shell": "[ ! -e /var/dont-need-this.png ]",
           "commandPatterns": ["rm\\b"],
-          "hint": "请先用 ls -l /var/dont-need-this.png 确认文件存在，再执行 rm /var/dont-need-this.png 将其永久删除。"
+          "hint": "若校验未通过，请用 ls /var/dont-need-this.png 确认该路径是否已报 No such file or directory；先查内容再执行 rm /var/dont-need-this.png 即可通过。"
         }
       }
     ],

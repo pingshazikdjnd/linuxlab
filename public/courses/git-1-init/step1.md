@@ -1,75 +1,84 @@
-> 📖 **阅读与对照模式**：本平台右侧内置的 5.4MB 精简 Linux 沙盒（Buildroot / BusyBox）未预装 `git`，直接输入命令会提示 `not found`。本关聚焦 Git 底层原理、标准工作流命令、典型终端输出与团队协作避坑指南，建议在你的本机 Linux / macOS / WSL 终端同步对照实操。
+> 📖 **阅读与对照模式**：沙盒未内置 `git`，本关聚焦配置作用域、多身份隔离与 `.git/` 内部结构，建议在本地终端同步对照验证。
 
-## 为什么配置身份是版本控制的第一道防线
+## 从一次被拦截的发版推送说起
 
-在分布式版本控制系统中，每一次提交（Commit）对象都会将**作者（Author）**与**提交者（Committer）**的姓名、邮箱和时间戳直接参与哈希计算，并永久写入提交历史。这不仅是代码溯源与故障审计的依据，也是 GitHub、GitLab、Gerrit 等代码托管平台关联个人账号、统计贡献与校验签名（GPG / SSH Sign）的根本前提。
+周五临近发版，你在公司电脑修完线上 Bug 后执行 `git push`，却被内网 GitLab 的 `pre-receive` Hook 当场拦下：`Committer email 'dev.oss@gmail.com' is not registered in corp.internal`。原因往往不是账号权限坏了，而是你上周在个人开源项目里改过 `--global` 邮箱，却忘了为公司代码目录做身份隔离。
 
-Git 采用**分层覆盖（Scope Precedence）**机制读取配置，优先级从低到高依次如下：
+在分布式版本控制系统中，每一次 Commit 都会把**作者**（Author）与**提交者**（Committer）的姓名、邮箱和时间戳直接纳入哈希计算并永久写入历史。这既是代码溯源与安全审计的凭据，也是托管平台关联账号和校验 GPG/SSH 签名的前提。
+
+## 配置分层覆盖机制（Scope Precedence）
+
+Git 按四个层级逐层加载配置，**越贴近当前仓库的层级优先级越高**：
+
+~~~text
+  优先级低 ──────────────────────────────────────────────────────────▶ 优先级高
+
+  [ --system ]        ──▶  [ --global ]         ──▶  [ --local ]       ──▶  [ --worktree ]
+  /etc/gitconfig           ~/.gitconfig              .git/config            .git/config.worktree
+  主机全部用户共享          当前用户全部仓库           仅当前单个仓库          多工作树单一工作区
+                              └─ includeIf 按目录条件覆盖
+~~~
 
 | 层级参数 | 存储路径 | 作用范围 | 典型用途 |
 | :--- | :--- | :--- | :--- |
-| `--system` | `/etc/gitconfig` | 整台主机的所有用户 | 运维预置全局代理、统一换行符策略 |
-| `--global` | `~/.gitconfig` 或 `~/.config/git/config` | 当前登录用户的所有仓库 | 默认身份、默认分支名、别名、编辑器 |
-| `--local` | `<仓库>/.git/config` | 仅当前单个仓库（默认层级） | 覆盖公司/开源项目的专属邮箱、远程地址 |
-| `--worktree` | `.git/config.worktree` | 多工作树场景下的单一工作树 | 稀疏检出（sparse-checkout）等独立设置 |
-
-当同一配置项在多个层级同时存在时，**更靠近仓库的层级生效**（`worktree > local > global > system`）。
+| `--system` | `/etc/gitconfig` | 整台主机的所有用户 | 运维预置全局代理、统一换行策略 |
+| `--global` | `~/.gitconfig` 或 `~/.config/git/config` | 当前登录用户的全部仓库 | 默认身份、默认主分支名、编辑器、别名 |
+| `--local` | `<仓库>/.git/config` | 仅当前单个仓库（默认） | 覆盖专属邮箱、远端地址、上游跟踪关系 |
+| `--worktree` | `.git/config.worktree` | 单一工作树（需开启 `extensions.worktreeConfig`） | 稀疏检出（`sparse-checkout`）等独立开关 |
 
 ## 核心配置与身份审计命令
 
-首次在新机器上使用 Git，建议一次性完成身份、默认分支名与基础安全选项配置：
+新机器上手 Git，建议一次性补齐身份、默认主分支与跨平台换行符基线：
 
 ```bash
 # 1. 配置全局默认身份
 git config --global user.name "Zhang Wei"
 git config --global user.email "zhangwei@example.com"
 
-# 2. 将新仓库默认主分支统一设为 main（替代早期 master）
+# 2. 将新仓库默认主分支统一设为 main
 git config --global init.defaultBranch main
 
-# 3. 开启彩色输出与安全换行处理（Linux/macOS 推荐 input）
+# 3. 开启彩色输出与安全换行处理（Linux/macOS 推荐 input，防止 CRLF 混入）
 git config --global color.ui auto
 git config --global core.autocrlf input
 ```
 
-当你在多项目之间切换或怀疑配置冲突时，不要仅靠肉眼翻文件，直接用 `--show-origin` 与 `--show-scope` 精准审计每一项配置的真实来源：
+遇到配置冲突或邮箱被 Hook 拦截时，不要盲翻配置文件，直接用 `--show-scope --show-origin` 一键溯源每一项配置的真实落盘位置：
 
 ```bash
 git config --list --show-scope --show-origin
 ```
 
-典型输出如下（清晰展示每条配置来自哪一个层级和具体文件）：
-
-```text
+~~~text
 system  file:/etc/gitconfig             credential.helper=manager
 global  file:/home/dev/.gitconfig       user.name=Zhang Wei
 global  file:/home/dev/.gitconfig       user.email=zhangwei@example.com
 global  file:/home/dev/.gitconfig       init.defaultbranch=main
 local   file:.git/config                user.email=zhangwei@corp.internal
 local   file:.git/config                remote.origin.url=git@gitlab.corp.internal:core/payment.git
-```
+~~~
 
-如果只想确认某一个键最终生效的值，可以单独查询：
+若只想确认单个配置键最终生效的值与出处：
 
 ```bash
 git config --get --show-origin user.email
 ```
 
-```text
+~~~text
 file:.git/config        zhangwei@corp.internal
-```
+~~~
 
 ## 企业多身份隔离最佳实践：`includeIf`
 
-如果同一台电脑既要维护个人 GitHub 开源项目，又要提交公司内网 GitLab 代码，为每个仓库手动设置 `--local` 极易遗漏。现代 Git 支持在 `~/.gitconfig` 中使用条件包含（`includeIf`），按目录自动切换身份与签名密钥：
+同一台开发机既维护个人开源仓库、又提交公司内网代码时，给每个新克隆的仓库手工执行 `--local` 早晚会漏。现代 Git 支持在 `~/.gitconfig` 中通过 **`includeIf`** 按目录路径自动切换整套身份与签名策略：
 
 ```ini
-# ~/.gitconfig
+# ~/.gitconfig（默认走个人开源身份）
 [user]
     name = Zhang Wei
     email = zhangwei.oss@gmail.com
 
-# 只要仓库位于 ~/work/ 目录下，自动加载公司配置覆盖全局身份
+# 只要仓库位于 ~/work/ 目录下，自动加载公司配置覆盖全局值
 [includeIf "gitdir:~/work/"]
     path = ~/.gitconfig-work
 ```
@@ -83,12 +92,14 @@ file:.git/config        zhangwei@corp.internal
     gpgsign = true
 ```
 
-> 💡 **验证技巧**：进入任意 `~/work/demo` 仓库后执行 `git config --show-origin user.email`，即可确认是否已自动命中 `~/.gitconfig-work`。注意路径末尾必须带斜杠 `/` 才会匹配子目录。
+> 💡 **验证要点**：进入任意 `~/work/payment-api` 目录执行 `git config --show-origin user.email`，应直接命中 `~/.gitconfig-work`。注意 `gitdir:` 路径末尾必须带斜杠 `/` 才会递归匹配子目录。
 
-## 常见团队反模式与避坑
+## 高危反模式与生产避坑
 
-> ⚠️ **反模式 1：在公司电脑用私人邮箱提交内网代码**
-> 仅配置 `--global` 为私人邮箱而不做目录隔离，会导致内网仓库的 Commit 无法关联企业账号，轻则触发 Pre-receive Hook 拦截推送，重则在安全合规审计中出现“未知外部贡献者”。
+> ❌ **高危反模式：在 CI/CD Runner 或共享跳板机上改写 `--global`**
+> 共享账户一旦写入 `--global`，会悄无声息污染同一台机器上其他脚本或同事的提交身份。自动化流水线或单次临时覆盖身份，应使用 `--local` 或单条命令级注入：`git -c user.name="CI Bot" -c user.email="ci@corp.internal" commit -m "chore: bump version"`。
 
-> ❌ **反模式 2：在 CI/CD 或共享跳板机上修改 `--global`**
-> 共享账户上写 `--global` 会污染其他脚本或同事的提交记录。自动化流水线或临时覆盖单次提交身份时，应优先使用 `--local` 或通过单次参数注入：`git -c user.name="CI Bot" -c user.email="ci@corp.internal" commit -m "chore: bump version"`。
+> ⚠️ **生产避坑：依赖人工记忆为公司仓库单独设 `--local`**
+> 只要你在 `~/work/` 之外裸克隆一个新仓库，就会立刻回落到私人邮箱，轻则被服务端 Hook 拒推，重则在合规审计中留下“未知外部提交者”。把工作仓库全部收敛到统一目录并配好 `includeIf`，才能实现一劳永逸的零失误隔离。
+
+> 🧠 **核心直觉**：Git 的身份不是登录态，而是由 `system < global < local < worktree` 四层文件逐级覆盖算出的最终值，用 `includeIf` 按目录隔离才是多项目零事故的根治方案。

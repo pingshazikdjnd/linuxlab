@@ -1,10 +1,10 @@
 {
   "title": "7. 网络诊断 2：tcpdump 抓包",
-  "description": "应用层与网络侧互相甩锅？直接抓取原始网络报文一锤定音！深入 BPF 内核过滤机制、TCP 三次握手/RST/重传报文解剖与高并发生产安全抓包规范。",
+  "description": "线上频发 502、Connection reset 与 3 秒长尾毛刺，应用侧与网络侧互相甩锅？深入 AF_PACKET + BPF 内核抓包原理、TCP 异常指纹解剖与防打爆生产规范。",
   "details": {
     "steps": [
       {
-        "title": "BPF 过滤、TCP 异常报文解剖与生产安全抓包规范",
+        "title": "BPF 内核过滤、TCP 异常报文定责与安全抓包规范",
         "text": "step1.md"
       }
     ]

@@ -1,29 +1,29 @@
 {
   "title": "4. 内核在哭泣：dmesg",
-  "description": "应用日志一片空白，进程却离奇消失或磁盘突然只读？直击 Linux 内核环形缓冲区，捕捉启动硬件自检、驱动报错与 OOM 斩杀现场。",
+  "description": "凌晨服务凭空消失、应用日志一片空白，或数据盘突然变成只读？直击 Linux 内核环形缓冲区，捕获硬件自检、磁盘 I/O 报错与 OOM Killer 斩杀铁证。",
   "details": {
     "steps": [
       {
-        "title": "内核环形缓冲区机制：dmesg | head 与 tail",
+        "title": "内核环形缓冲区解剖：dmesg 首尾巡检机制",
         "text": "step1.md",
         "check": {
-          "description": "使用 dmesg 结合 head / tail 查看内核启动早期与最新的环形缓冲区日志",
+          "description": "用 dmesg | head 与 dmesg | tail 分别查看内核开机早期硬件探测与最新运行事件",
           "commandPatterns": [
             "(?:^|[;&|\\s])dmesg(?:\\s|$)"
           ],
-          "hint": "请在右侧终端执行 dmesg | head -n 20 和 dmesg | tail -n 20 观察内核日志。"
+          "hint": "应用日志留白时立刻向内核要答案：请在右侧终端依次执行 dmesg | head -n 20 与 dmesg | tail -n 20 观察启动与最新内核事件后再点击验证。"
         }
       },
       {
-        "title": "内核异常关键词筛选与 OOM 日志深度解读",
+        "title": "内核破案实战：异常关键词筛选与 OOM 现场解剖",
         "text": "step2.md",
         "check": {
-          "description": "通过 dmesg | grep -iE 筛选内存、CPU、磁盘、网卡或错误类内核事件",
+          "description": "使用 dmesg | grep -iE 按子系统筛选内存、CPU、磁盘、网卡或错误类高危内核事件",
           "commandPatterns": [
             "(?:^|[;&|\\s])dmesg(?:\\s|$)",
             "(?:^|[;&|\\s])grep(?:\\s|$)"
           ],
-          "hint": "请在右侧终端执行 dmesg | grep -iE \"memory|eth|ata|cpu|err\" | head -n 20 筛选关键内核事件。"
+          "hint": "海量内核输出切忌肉眼翻屏：请在右侧终端执行 dmesg | grep -iE \"memory|eth|ata|cpu|err\" | head -n 20 提取关键线索后再点击验证。"
         }
       }
     ]

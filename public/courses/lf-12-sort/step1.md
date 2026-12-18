@@ -1,4 +1,4 @@
-在日志分析、报表聚合和故障排查中，`sort` 几乎是所有文本管道的排序枢纽。它看似只做“重新排列”，但底层同时涉及**外部归并算法**、**POSIX Locale 字符序**与 **Shell 重定向时序**三个极易踩坑的系统机制。
+排查接口慢查询时，你把延迟采样 CSV 直接喂给 `sort -t ',' -k 2,2`，结果耗时 `1024ms` 的慢接口反而排在 `9ms` 前面；还有人图省事顺手敲了 `sort data.txt > data.txt`，回车一响，整份文件瞬间清零。这两类线上高频翻车，根源都藏在 `sort` 的排序引擎、Locale 规则与 Shell 重定向时序里。
 
 ## 底层原理：外部归并排序与 Locale 字节序
 
@@ -48,3 +48,5 @@ tail -n +2 /root/sort_lab/scores.csv | LC_ALL=C sort -t ',' -k 2,2nr -o /root/so
 
 > ❌ **高危反模式：`sort data.txt > data.txt` 原地重定向丢数据**
 > Shell 在启动 `sort` 进程**之前**，会先解析 `> data.txt` 并以 `O_TRUNC` 标志打开文件——瞬间把 `data.txt` 截断为 0 字节！等 `sort` 开始读取时文件早已为空。需要原地覆盖时，必须使用 `sort -o data.txt data.txt`（`sort` 会在全部读完并排完序后再打开输出文件写入）。
+
+> 🧠 **核心直觉**：`sort` 默认按 Locale 字典序从键起点一直比到行尾；数值排序必写定界键 `-k m,mn`，大日志必加 `LC_ALL=C` 提速，原地覆写必须用 `-o` 而不是 `>`。

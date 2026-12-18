@@ -1,30 +1,30 @@
 {
   "title": "10. 硬件排查：CPU、内存与存储拓扑",
-  "description": "拿到一台新服务器或排查虚拟化性能怪象，如何一眼摸清真实物理底座？直读 /proc 伪文件系统盘点内核架构、CPU 标志位、块设备分区与真实挂载表，并对照 lscpu 与 lsblk。",
+  "description": "新机器一跑程序就报 Illegal instruction 崩溃，或者挂载的数据盘突然变只读？直击 /proc 与 /sys 内核硬件真相源，实操盘点 CPU 指令集、块设备与真实挂载表，并完整对照 lscpu 与 lsblk。",
   "details": {
     "steps": [
       {
-        "title": "CPU 架构与内核信息盘点：uname -a 与 /proc/cpuinfo",
+        "title": "内核硬件真相源：uname -a 与 /proc/cpuinfo 深度盘点",
         "text": "step1.md",
         "check": {
-          "description": "使用 uname -a 查看内核与指令集架构，并读取 /proc/cpuinfo 盘点处理器型号、核数与特性标志",
+          "description": "使用 uname -a 确认内核与指令集架构，并读取 /proc/cpuinfo 盘点处理器型号、核数与硬件加速标志位",
           "commandPatterns": [
             "(?:^|[;&|\\s])uname(?:\\s|$)",
             "/proc/cpuinfo"
           ],
-          "hint": "请在右侧终端依次执行 uname -a 与查看 /proc/cpuinfo 的命令后再点击验证。"
+          "hint": "拿到陌生节点先从内核源头摸清底座：请在右侧终端依次执行 uname -a 与 /proc/cpuinfo 筛选命令，核对架构与指令集 flags 后再点击验证。"
         }
       },
       {
-        "title": "块设备、挂载表与内存拓扑盘点：/proc/partitions 与 /proc/mounts",
+        "title": "存储与挂载拓扑核查：/proc/partitions、/proc/mounts 与内存基线",
         "text": "step2.md",
         "check": {
-          "description": "查阅 /proc/partitions 块设备清单与 /proc/mounts 内核真实挂载表，核对系统存储拓扑",
+          "description": "查阅 /proc/partitions 块设备清单与 /proc/mounts 内核真实挂载表，补全内存与 Swap 基线盘点",
           "commandPatterns": [
             "/proc/partitions",
             "/proc/mounts"
           ],
-          "hint": "请在右侧终端执行 cat /proc/partitions 与 cat /proc/mounts 观察底层设备与挂载信息。"
+          "hint": "排查新盘不识别或只读降级必查内核原生挂载账本：请在右侧终端依次执行 cat /proc/partitions 与 cat /proc/mounts 后再点击验证。"
         }
       }
     ]

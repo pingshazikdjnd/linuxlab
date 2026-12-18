@@ -1,6 +1,6 @@
 {
   "title": "6. 打包与压缩：tar 与 gzip",
-  "description": "掌握 tar 归档、管道结合 gzip 压缩与安全解压流程，规避 Tarbomb 与绝对路径覆盖风险。",
+  "description": "理解 Unix 打包与压缩分离哲学，实战 tar 封装、管道流式 gzip 压缩与防 Tarbomb 安全解压。",
   "details": {
     "setup": "rm -rf /root/lab_tar; mkdir -p /root/lab_tar/app/conf /root/lab_tar/app/logs; printf 'port=8080\\nenv=prod\\nworkers=4\\n' > /root/lab_tar/app/conf/app.conf; printf 'INFO server started\\nINFO server started\\nINFO server started\\nINFO server started\\nINFO server started\\n' > /root/lab_tar/app/logs/boot.log; printf 'LinuxLab archive sample\\n' > /root/lab_tar/app/README.txt",
     "steps": [
@@ -8,27 +8,27 @@
         "title": "归档打包：tar 格式与目录封装",
         "text": "step1.md",
         "check": {
-          "description": "使用 tar 将 app 目录打包为 /root/lab_tar/app.tar",
+          "description": "使用 tar -C 将 app 目录规范打包为 /root/lab_tar/app.tar 并检验包内结构",
           "shell": "[ -f /root/lab_tar/app.tar ] && tar -tf /root/lab_tar/app.tar | grep -q 'app/conf/app.conf'",
-          "hint": "请执行 tar -C /root/lab_tar -cvf /root/lab_tar/app.tar app 生成包含 app 目录结构的归档包。"
+          "hint": "验证会检查 /root/lab_tar/app.tar 是否存在且包内包含相对路径 app/conf/app.conf。请执行 tar -C /root/lab_tar -cvf /root/lab_tar/app.tar app（注意不要漏掉 -C，否则包内路径会带上前导前缀），并用 tar -tvf /root/lab_tar/app.tar 复核。"
         }
       },
       {
         "title": "流式管道压缩：tar 与 gzip 协作",
         "text": "step2.md",
         "check": {
-          "description": "通过管道组合 tar 与 gzip 生成 /root/lab_tar/app.tar.gz 压缩包",
+          "description": "通过标准输出管道串联 tar 与 gzip，零临时文件生成 /root/lab_tar/app.tar.gz",
           "shell": "[ -f /root/lab_tar/app.tar.gz ] && gunzip -c /root/lab_tar/app.tar.gz | tar -tf - | grep -q 'app/conf/app.conf'",
-          "hint": "请执行 tar -C /root/lab_tar -cf - app | gzip > /root/lab_tar/app.tar.gz 生成有效的 gzip 压缩包。"
+          "hint": "验证会用 gunzip -c /root/lab_tar/app.tar.gz | tar -tf - 核验归档流内包含 app/conf/app.conf。请执行 tar -C /root/lab_tar -cf - app | gzip > /root/lab_tar/app.tar.gz（注意 -cf - 后的短横杠不可省略）。"
         }
       },
       {
         "title": "先验后解：gunzip + tar 安全查看与提取",
         "text": "step3.md",
         "check": {
-          "description": "检查压缩包结构并安全解压至 /root/lab_tar/restore 目录",
+          "description": "先预览压缩包目录树，再将其安全解压至隔离目录 /root/lab_tar/restore",
           "shell": "[ -f /root/lab_tar/restore/app/conf/app.conf ] && grep -q 'env=prod' /root/lab_tar/restore/app/conf/app.conf",
-          "hint": "请先创建 /root/lab_tar/restore 目录，再用 gunzip -c /root/lab_tar/app.tar.gz | tar -C /root/lab_tar/restore -xvf - 解压。"
+          "hint": "验证会检查 /root/lab_tar/restore/app/conf/app.conf 是否存在且含 env=prod。请确认第 2 步已生成 /root/lab_tar/app.tar.gz，再依次执行 mkdir -p /root/lab_tar/restore 与 gunzip -c /root/lab_tar/app.tar.gz | tar -C /root/lab_tar/restore -xvf -。"
         }
       }
     ]

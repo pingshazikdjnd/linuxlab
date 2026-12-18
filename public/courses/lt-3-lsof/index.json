@@ -1,31 +1,31 @@
 {
   "title": "3. 谁动了我的文件：lsof",
-  "description": "删了大文件磁盘空间却不释放？卸载分区报 target is busy？端口被谁占用了？深入文件描述符与引用计数机制，用 lsof 与 /proc 揪出幕后进程。",
+  "description": "删掉 80 GB 大日志磁盘依然 100%？割接卸载分区频报 target is busy？直击进程 FD 表、VFS 文件表与 Inode 双引用计数，用 lsof 与 /proc 揪出幕后占用者。",
   "details": {
     "setup": "rm -rf /root/lsof_lab /root/mnt_lab && mkdir -p /root/lsof_lab /root/mnt_lab && echo 'mounted-volume-data' > /root/mnt_lab/app.dat",
     "steps": [
       {
-        "title": "进程打开文件与「已删未释放」实操排查",
+        "title": "幽灵句柄捉鬼：lsof、/proc/fd 与双引用计数实操",
         "text": "step1.md",
         "check": {
-          "description": "实操 lsof 与 /proc/$$/fd 查看打开的文件描述符，并用 lsof | grep 定位已删除但仍被占用的句柄",
+          "description": "实操 lsof 与 /proc/$$/fd 查看进程句柄表，复现并用 lsof | grep 揪出已删除但仍占空间的幽灵文件",
           "commandPatterns": [
             "(?:^|[;&|\\s])lsof(?:\\s|$)",
             "/proc/"
           ],
-          "hint": "请先在右侧终端执行 lsof | head -n 15、ls -l /proc/$$/fd 以及已删句柄复现命令后再点击验证。"
+          "hint": "现场捉鬼分三步：先在右侧终端执行 lsof | head -n 15 与 ls -l /proc/$$/fd 看清句柄来源，再跑通幽灵日志复现与释放命令后点击验证。"
         }
       },
       {
-        "title": "挂载点占用与 device is busy 排障流程",
+        "title": "卸载失败破局：挂载点占用追踪与安全卸载 SOP",
         "text": "step2.md",
         "check": {
-          "description": "使用 lsof | grep mnt_lab 定位占用目标目录的进程句柄并完成释放",
+          "description": "用 lsof | grep mnt_lab 定位锁死目标目录的进程句柄，核查 /proc/$$/cwd 并完成安全释放",
           "commandPatterns": [
             "(?:^|[;&|\\s])lsof(?:\\s|$)",
             "mnt_lab"
           ],
-          "hint": "请在右侧终端执行占用 /root/mnt_lab/app.dat 并用 lsof | grep mnt_lab 过滤排查的命令。"
+          "hint": "卸载受阻先查是谁在占坑：请在右侧终端依次模拟占用 /root/mnt_lab/app.dat、用 lsof | grep mnt_lab 锁定元凶并释放句柄后再点击验证。"
         }
       }
     ]

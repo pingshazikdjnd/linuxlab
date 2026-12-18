@@ -1,10 +1,10 @@
 {
   "title": "12. 增量同步之王：rsync 算法与安全演练",
-  "description": "深入剖析 rsync 滚动校验增量算法、臭名昭著的尾部斜杠陷阱、--delete 镜像同步风险与 --dry-run 安全演练规范。",
+  "description": "看懂 rsync 块级滚动校验与原子落盘机理，彻底避开尾部斜杠叠加 --delete 的清盘惨案，掌握 --dry-run -i 安全同步 SOP。",
   "details": {
     "steps": [
       {
-        "title": "增量滚动校验算法、尾部斜杠陷阱与 --dry-run 安全演练",
+        "title": "滚动校验算法、尾部斜杠陷阱与 --dry-run 安全演练",
         "text": "step1.md"
       }
     ]

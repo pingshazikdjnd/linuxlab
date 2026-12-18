@@ -1,14 +1,14 @@
 {
   "title": "2. 时光胶囊：三棵树模型与不可变快照",
-  "description": "彻底理解工作区、暂存区与 HEAD 的流转机制，剖析 Commit 对象哈希链底层结构。",
+  "description": "彻底理解工作区、暂存区与 HEAD 的流转机制，剖析 Commit 不可变快照与哈希链底层结构。",
   "details": {
     "steps": [
       {
-        "title": "三棵树模型与暂存区机制 (git add / status)",
+        "title": "三棵树模型与精细化暂存机制 (git add / status)",
         "text": "step1.md"
       },
       {
-        "title": "不可变快照与 Commit 哈希链 (git commit)",
+        "title": "不可变快照、Commit 哈希链与安全修订 (git commit)",
         "text": "step2.md"
       }
     ]

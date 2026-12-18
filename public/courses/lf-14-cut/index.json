@@ -1,6 +1,6 @@
 {
   "title": "14. 结构化列提取：cut",
-  "description": "深入掌握 cut 基于单字符分隔符与定长字节/字符偏移的流式切片机制，理解 -s 过滤与字段保序边界。",
+  "description": "从 CSV 注释行串入与不规则空格切列错位等现场痛点切入，掌握 cut 单字符分隔、-s 过滤与定长偏移切片，厘清 cut 与 awk 的能力边界。",
   "details": {
     "setup": "mkdir -p /root/cut_lab\ncat << 'EOF' > /root/cut_lab/servers.csv\n# production server inventory\nweb-01,10.0.1.11,nginx,running\nweb-02,10.0.1.12,nginx,running\ndb-01,10.0.2.21,postgres,running\ncache-01,10.0.3.31,redis,degraded\nEOF\ncat << 'EOF' > /root/cut_lab/fixed_width.log\n2026-05-01T08:12:01Z INFO  api-gw   200\n2026-05-01T08:12:04Z ERROR billing  503\n2026-05-01T08:12:09Z WARN  auth-svc 429\nEOF\nrm -f /root/cut_lab/hosts_ip.txt",
     "steps": [
@@ -8,10 +8,10 @@
         "title": "cut 按分隔符与定长偏移切割结构化文本",
         "text": "step1.md",
         "check": {
-          "description": "使用 cut -s -d ',' -f 1,2 跳过注释行提取主机与 IP，并输出到 /root/cut_lab/hosts_ip.txt",
+          "description": "使用 cut -s -d ',' -f 1,2 过滤无逗号注释行，提取主机与 IP 并写入 /root/cut_lab/hosts_ip.txt",
           "shell": "[ -f /root/cut_lab/hosts_ip.txt ] && grep -q '^web-01,10\\.0\\.1\\.11$' /root/cut_lab/hosts_ip.txt && ! grep -q '^#' /root/cut_lab/hosts_ip.txt",
           "commandPatterns": ["cut\\b"],
-          "hint": "请执行 cut -s -d ',' -f 1,2 /root/cut_lab/servers.csv > /root/cut_lab/hosts_ip.txt，确保加上 -s 过滤掉不含逗号的注释行。"
+          "hint": "如果校验未通过，请用 cat /root/cut_lab/hosts_ip.txt 检查首行是否混入了 # 注释：记得加上 -s 参数执行 cut -s -d ',' -f 1,2 /root/cut_lab/servers.csv > /root/cut_lab/hosts_ip.txt。"
         }
       }
     ]

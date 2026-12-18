@@ -1,10 +1,10 @@
 {
   "title": "3. 平行宇宙：轻量化分支指针与安全切换",
-  "description": "理解 HEAD 与 refs 的 41 字节指针本质，掌握 git switch 与游离头指针处理。",
+  "description": "看透 HEAD 与 refs/heads 的 41 字节指针本质，掌握 git switch、游离头指针抢救与 stash/worktree 隔离。",
   "details": {
     "steps": [
       {
-        "title": "轻量化分支指针 HEAD/refs 与安全切换 (git switch / branch)",
+        "title": "分支指针本质、安全切换与现场隔离 (git switch / stash)",
         "text": "step1.md"
       }
     ]

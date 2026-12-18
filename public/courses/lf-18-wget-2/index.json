@@ -1,6 +1,6 @@
 {
   "title": "18. 安全文件传输深度解析：SCP 与 SFTP",
-  "description": "深度解析 SSH 加密传输通道、OpenSSH 9.0 从传统 SCP 到 SFTP 协议的演进、限速、堡垒机跳板与生产避坑。",
+  "description": "从线上不限速拉大日志打满网卡、漏写冒号静默存成本地文件等真实事故出发，深度剖析 SSH 加密通道、OpenSSH 9.0 协议演进、SFTP 批处理与生产选型。",
   "details": {
     "steps": [
       {

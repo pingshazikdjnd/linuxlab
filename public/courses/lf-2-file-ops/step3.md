@@ -1,23 +1,26 @@
-本步清理实验中的过期临时文件与测试副本目录，深入剖析 `unlink()` 释放空间的真实条件，并建立防范毁灭性误删的工程习惯。
+凌晨三点收到磁盘 100% 告警，你火速 `rm -f` 删掉了 50 GB 的业务大日志，转头一敲 `df -h`，磁盘占用率竟然纹丝不动——文件明明从目录里消失了，空间究竟卡在哪里？
 
-### 没有回收站：`rm` 与 `unlink()` 底层真相
+## 没有回收站：`rm` 与 `unlink()` 释放空间的真相
 
-Linux 命令行没有“回收站”。执行 `rm` 删除普通文件时，它调用 `unlink()` 系统调用移除目录中的文件名映射（dentry），并将对应 inode 的硬链接计数减 1；删除目录则借助 `rmdir()` 或在 `-r` 递归模式下先清空子项再删目录。
+Linux 命令行没有“回收站”。执行 `rm` 删除普通文件时，它调用 `unlink()` 系统调用移除目录中的文件名映射（dentry），并将对应 inode 的硬链接计数（`i_nlink`）减 1；删除目录则借助 `rmdir()` 或在 `-r` 递归模式下先清空子项再删目录。
 
-一个在运维值班时极易碰到的现象：**明明用 `rm` 删掉了几十 GB 的大日志文件，`df` 看磁盘占用却纹丝不动！**
+内核真正把磁盘数据块还给文件系统，必须**同时满足两个条件**：
 
-原因就在于内核释放磁盘块必须**同时满足两个条件**：
-1. 该 inode 的硬链接数（`i_nlink`）降为 `0`；
-2. 没有任何正在运行的进程持有指向该 inode 的打开文件描述符（`fd`）。
+~~~text
+rm app.log ──▶ unlink() 摘除文件名，i_nlink 减 1
+                    │
+                    ├── i_nlink == 0 且 进程打开句柄数 == 0 ──▶ 立即回收 Inode 与磁盘块
+                    └── 仍有服务进程持有打开的 fd           ──▶ 目录里看不到，但空间照占不误！
+~~~
 
-只要服务进程还抓着那个已删除日志的句柄，数据块就不会归还文件系统——此时需要通知服务重载日志（如 `kill -USR1`）或重启进程；或者一开始就不该 `rm`，而是用 `: > app.log` 原地截断清空。
+这就是删完 50 GB 日志 `df` 仍满盘的元凶：应用进程还死死抓着已删除文件的句柄（`fd`）。此时必须通知服务重载日志（如 `kill -USR1`）或重启进程才能释放空间；而从一开始更稳妥的做法是原地截断 `: > app.log`，而非直接 `rm`。
 
-### 精准清理目标文件与目录
+## 精准清理目标文件与目录
 
-- `rm -f`：强制删除，目标不存在时不报错且不弹交互确认。
-- `rm -rf`：递归强制删除整个目录及其全部子内容（最具破坏力的组合）。
+- `rm -f`：强制删除，目标不存在时不报错且不弹确认提示；
+- `rm -rf`：递归强制删除整个目录树（命令行破坏力最强的组合）。
 
-清理过期的 `obsolete.tmp` 与上一步创建的副本目录 `src_copy`：
+清理过期的 `obsolete.tmp` 与上一步复制出来的 `src_copy`，然后检查剩余目录树：
 
 ```bash
 rm -f /root/lab_ops/templates/obsolete.tmp
@@ -25,7 +28,7 @@ rm -rf /root/lab_ops/project/src_copy
 ls -la /root/lab_ops/templates /root/lab_ops/project
 ```{{exec}}
 
-预期输出：
+预期输出与观察要点：
 
 ~~~text
 /root/lab_ops/project:
@@ -38,19 +41,28 @@ drwxr-xr-x    2 root     root            80 Dec 17 15:00 src
 /root/lab_ops/templates:
 total 8
 drwxr-xr-x    2 root     root            60 Dec 17 15:00 .
-drwxr-xr-x    4 root     root            80 Dec 17 15:00 ..
+drwxr-xr-x    3 root     root            60 Dec 17 15:00 ..
 -rw-r--r--    1 root     root            23 Dec 17 15:00 base.conf
 ~~~
 
-确认 `obsolete.tmp` 与 `src_copy` 均已消失，而 `base.conf` 和 `src/service.conf` 完好保留。
+核对输出：`obsolete.tmp` 与 `src_copy` 已彻底消失，而 `base.conf` 与 `src/service.conf` 毫发无损。
 
-### 生产环境防删库的三条铁律
+## 生产环境防删库的三条铁律
 
-> ❌ **经典灾难 1 — 变量未定义**：脚本里写 `rm -rf $BUILD_DIR/*`，如果 `$BUILD_DIR` 拼错或为空，Shell 展开后就变成 `rm -rf /*`！务必使用 POSIX 参数断言 `${BUILD_DIR:?BUILD_DIR is unset}`，变量为空时 Shell 直接中止执行：
+> ❌ **经典灾难 1 — 变量为空变成删根**：脚本里写 `rm -rf $BUILD_DIR/*`，一旦 `$BUILD_DIR` 拼错或未定义，展开瞬间就变成 `rm -rf /*`！务必使用 POSIX 参数断言 `${BUILD_DIR:?must be set}`，变量为空时 Shell 直接终止执行：
 > ~~~bash
 > rm -rf "${BUILD_DIR:?must be set}"/*
 > ~~~
 
-> ❌ **经典灾难 2 — 多敲一个空格**：`rm -rf / tmp/cache` 会把 `/` 和 `tmp/cache` 当作两个独立参数。删除通配符前先用 `ls` 或 `echo` 预览展开结果，养成先看再删的肌肉记忆。
+> ❌ **经典灾难 2 — 多敲一个空格**：`rm -rf / tmp/cache` 会被解析成删除 `/` 和 `tmp/cache` 两个目标。涉及通配符清理前，养成先用 `ls` 或 `echo` 预览展开结果的肌肉记忆。
 
-> 💡 **特殊文件名技巧**：若误创建了以 `-` 开头的文件（如 `-rf`），直接 `rm -rf` 会被解析为选项。使用双横杠 `--` 结束选项解析（`rm -- -rf`）或加上路径前缀（`rm ./-rf`）即可安全删除。现代 GNU `rm` 默认启用 `--preserve-root` 拦截直接 `rm -rf /`，但对 `rm -rf /*` 依然无能为力。
+> 💡 **GNU/Linux 生产环境对照**：若误建了以 `-` 开头的文件（如 `-rf`），直接 `rm -rf` 会被当成选项，用双横杠结束选项解析（`rm -- -rf`）或加路径前缀（`rm ./-rf`）即可安全删除。现代 GNU `rm` 默认开启 `--preserve-root` 拦住 `rm -rf /`，但对 `rm -rf /*` 依然无能为力。
+
+> 🧠 **核心直觉**：`rm` 摘掉的只是目录里的文件名映射，唯有硬链接数与进程打开句柄同时归零，磁盘空间才会真正释放。
+
+<details class="micro-quiz">
+<summary>🤔 现场微思考：不重启正在持续写日志的服务，如何立刻把一个 30 GB 的活跃日志 app.log 释放出磁盘空间？</summary>
+
+不要直接 `rm app.log`，因为服务进程仍持有它的打开句柄，空间不会被回收。正确做法是原地截断文件，例如执行 `: > app.log`（或在 GNU 环境用 `truncate -s 0 app.log`），它会保留原有 inode 和路径，直接把文件长度清零并释放底层磁盘块。前提是应用以追加模式（`O_APPEND`）打开日志，否则后续写入可能会从旧偏移量继续写，产生空洞文件。
+
+</details>
