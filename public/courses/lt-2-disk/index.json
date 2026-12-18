@@ -10,7 +10,7 @@
         "check": {
           "description": "执行 df -h 排查全部挂载点与目标路径容量，区分 Block 写满与 Inode 耗尽场景",
           "commandPatterns": [
-            "(?:^|[;&|\\s])df(?:\\s|$)"
+            "(?:^|[;&|\\s])df(?:[\\s;&|]|$)"
           ],
           "hint": "排障先定挂载点再钻目录：请在右侧终端执行 df -h 与 df -h /root 观察可用空间后再验证。"
         }

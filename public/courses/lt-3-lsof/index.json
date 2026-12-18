@@ -10,7 +10,7 @@
         "check": {
           "description": "实操 lsof 与 /proc/$$/fd 查看进程句柄表，复现并用 lsof | grep 揪出已删除但仍占空间的幽灵文件",
           "commandPatterns": [
-            "(?:^|[;&|\\s])lsof(?:\\s|$)",
+            "(?:^|[;&|\\s])lsof(?:[\\s;&|]|$)",
             "/proc/"
           ],
           "hint": "现场捉鬼分三步：先在右侧终端执行 lsof | head -n 15 与 ls -l /proc/$$/fd 看清句柄来源，再跑通幽灵日志复现与释放命令后点击验证。"
@@ -22,7 +22,7 @@
         "check": {
           "description": "用 lsof | grep mnt_lab 定位锁死目标目录的进程句柄，核查 /proc/$$/cwd 并完成安全释放",
           "commandPatterns": [
-            "(?:^|[;&|\\s])lsof(?:\\s|$)",
+            "(?:^|[;&|\\s])lsof(?:[\\s;&|]|$)",
             "mnt_lab"
           ],
           "hint": "卸载受阻先查是谁在占坑：请在右侧终端依次模拟占用 /root/mnt_lab/app.dat、用 lsof | grep mnt_lab 锁定元凶并释放句柄后再点击验证。"

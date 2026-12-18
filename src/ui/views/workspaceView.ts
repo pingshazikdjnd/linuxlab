@@ -36,6 +36,9 @@ export class WorkspaceView {
   private verifyingStepKey: string | null = null
   private resetRunSeq = 0
   private activeResetToken: number | null = null
+  private syncSizeSeq = 0
+  private activeSyncSizeToken: number | null = null
+  private cancelSplitDrag: (() => void) | null = null
   private prepareTask: { seq: number; promise: Promise<void> } | null = null
   private isStepLoading = false
   private loadSeq = 0
@@ -272,17 +275,29 @@ export class WorkspaceView {
           break
         }
         case 'sync-size': {
-          const seq = this.loadSeq
-          this.terminal.fit()
-          const { rows, cols } = this.terminal.getDimensions()
-          const synced = await this.bridge.syncTerminalSize(rows, cols)
-          if (!this.mounted || seq !== this.loadSeq) return
-          if (synced) {
-            showToast(`已同步 TTY 尺寸：${cols} × ${rows}`, 'success', 1600)
-          } else {
-            showToast('同步尺寸超时或虚拟机未就绪（若在 vi/top 中请先退出再试）', 'warn', 2200)
+          if (this.activeSyncSizeToken !== null || this.vm.isOperationInProgress()) {
+            showToast('虚拟机正在执行任务中，请稍候…', 'warn', 1600)
+            return
           }
-          this.terminal.focus()
+          const seq = this.loadSeq
+          const myToken = ++this.syncSizeSeq
+          this.activeSyncSizeToken = myToken
+          try {
+            this.terminal.fit()
+            const { rows, cols } = this.terminal.getDimensions()
+            const synced = await this.bridge.syncTerminalSize(rows, cols)
+            if (!this.mounted || seq !== this.loadSeq) return
+            if (synced) {
+              showToast(`已同步 TTY 尺寸：${cols} × ${rows}`, 'success', 1600)
+            } else {
+              showToast('同步尺寸超时或虚拟机未就绪（若在 vi/top 中请先退出再试）', 'warn', 2200)
+            }
+            this.terminal.focus()
+          } finally {
+            if (this.activeSyncSizeToken === myToken) {
+              this.activeSyncSizeToken = null
+            }
+          }
           break
         }
         case 'clear-term':
@@ -302,6 +317,16 @@ export class WorkspaceView {
   private bindSplitter(): void {
     let dragging = false
 
+    const resetDragVisuals = () => {
+      if (!dragging) return
+      dragging = false
+      this.resizerEl.classList.remove('dragging')
+      document.body.style.cursor = ''
+      document.body.style.userSelect = ''
+    }
+
+    this.cancelSplitDrag = resetDragVisuals
+
     const onPointerMove = (e: PointerEvent) => {
       if (!dragging) return
       const rect = this.splitContainer.getBoundingClientRect()
@@ -312,10 +337,7 @@ export class WorkspaceView {
 
     const onPointerUp = () => {
       if (!dragging) return
-      dragging = false
-      this.resizerEl.classList.remove('dragging')
-      document.body.style.cursor = ''
-      document.body.style.userSelect = ''
+      resetDragVisuals()
       const rect = this.splitContainer.getBoundingClientRect()
       const leftWidth = this.leftPane.getBoundingClientRect().width
       if (rect.width > 0) {
@@ -406,6 +428,7 @@ export class WorkspaceView {
     this.activeVerifyToken = null
     this.verifyingStepKey = null
     this.activeResetToken = null
+    this.activeSyncSizeToken = null
     this.prepareTask = null
     this.isStepLoading = false
 
@@ -467,6 +490,7 @@ export class WorkspaceView {
 
   unmount(): void {
     this.mounted = false
+    this.cancelSplitDrag?.()
     if (this.pauseTimer !== undefined) {
       window.clearTimeout(this.pauseTimer)
       this.pauseTimer = undefined

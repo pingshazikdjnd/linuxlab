@@ -10,7 +10,7 @@
         "check": {
           "description": "执行 pwd 确认当前 Shell 进程的工作目录",
           "commandPatterns": [
-            "(?:^|[;&|\\s])pwd(?:\\s|$)"
+            "(?:^|[;&|\\s])pwd(?:[\\s;&|]|$)"
           ],
           "hint": "验证未检测到 pwd 执行记录：请在右侧终端敲入 pwd 并回车，确认它返回 /root 后再点验证。"
         }

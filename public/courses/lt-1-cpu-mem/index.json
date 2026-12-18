@@ -9,7 +9,7 @@
         "check": {
           "description": "在右侧终端运行 free -m 摸底内存概览，并查阅 /proc/meminfo 核对可回收缓存与脏页细项",
           "commandPatterns": [
-            "(?:^|[;&|\\s])free(?:\\s|$)",
+            "(?:^|[;&|\\s])free(?:[\\s;&|]|$)",
             "/proc/meminfo"
           ],
           "hint": "SRE 排障第一步先拿现场账本：请在右侧终端依次执行 free -m 与 /proc/meminfo 筛选命令，观察 Buffers/Cached 后再点击验证。"
@@ -21,9 +21,9 @@
         "check": {
           "description": "用 uptime 看 Load Average 趋势、统计 /proc/cpuinfo 逻辑核数，并用 top 拆解 CPU 时间片去向",
           "commandPatterns": [
-            "(?:^|[;&|\\s])uptime(?:\\s|$)",
+            "(?:^|[;&|\\s])uptime(?:[\\s;&|]|$)",
             "/proc/cpuinfo",
-            "(?:^|[;&|\\s])top(?:\\s|$)"
+            "(?:^|[;&|\\s])top(?:[\\s;&|]|$)"
           ],
           "hint": "脱离核数谈负载都是空谈：请依次执行 uptime、grep -c ^processor /proc/cpuinfo 与 top -b -n 1 | head -n 15（若开了交互式 top 先按 q 退出）再验证。"
         }

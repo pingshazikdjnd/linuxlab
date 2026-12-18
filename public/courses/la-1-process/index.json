@@ -10,7 +10,7 @@
         "check": {
           "description": "使用 ps 查看进程快照，并读取 /proc 下的内核进程元数据",
           "commandPatterns": [
-            "(?:^|[;&|\\s])ps(?:\\s|$)",
+            "(?:^|[;&|\\s])ps(?:[\\s;&|]|$)",
             "/proc/"
           ],
           "hint": "请在终端依次运行 ps（或 ps | grep sh）以及 cat /proc/$$/status | head -n 10，观察内核进程表与 /proc 元数据。"

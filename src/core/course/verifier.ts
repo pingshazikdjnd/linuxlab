@@ -32,7 +32,7 @@ export function deriveFallbackCheck(execCommands: string[]): StepCheckSpec | und
   if (tokens.length === 0) return undefined
   return {
     description: `在右侧终端至少实践本步核心命令（${tokens.slice(0, 3).map((t) => t.replace(/\\/g, '')).join(' / ')}）`,
-    commandPatterns: tokens.slice(0, 2).map((t) => `(?:^|[;&|\\s])${t}(?:\\s|$)`),
+    commandPatterns: tokens.slice(0, 2).map((t) => `(?:^|[;&|\\s])${t}(?:[\\s;&|]|$)`),
     hint: '请先在右侧终端手动输入并回车执行本步示例命令，再点击「验证本步」。',
   }
 }

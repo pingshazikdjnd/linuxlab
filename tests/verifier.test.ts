@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { courseRepository } from '../src/core/course/repository'
-import { verifyStep } from '../src/core/course/verifier'
+import { deriveFallbackCheck, verifyStep } from '../src/core/course/verifier'
 import { CommandInputTracker, type VmBridge } from '../src/core/vm/vmBridge'
 
 describe('verifyStep external verifyScript guards', () => {
@@ -45,5 +45,15 @@ describe('verifyStep external verifyScript guards', () => {
     expect(res.status).toBe('fail')
     expect(res.message).toContain('内容为空')
     expect(mockBridge.runShellCheck).not.toHaveBeenCalled()
+  })
+
+  it('matches both spaced and unspaced pipe commands in deriveFallbackCheck', () => {
+    const fallback = deriveFallbackCheck(['lsof | head -n 5'])
+    expect(fallback?.commandPatterns?.length).toBeGreaterThan(0)
+    const pattern = new RegExp(fallback!.commandPatterns![0])
+
+    expect(pattern.test('lsof | head -n 5')).toBe(true)
+    expect(pattern.test('lsof|head -n 5')).toBe(true)
+    expect(pattern.test('lsof;pwd')).toBe(true)
   })
 })

@@ -308,4 +308,137 @@ describe('WorkspaceView concurrency & step switching', () => {
 
     expect(resetMock).toHaveBeenCalledTimes(1)
   })
+
+  it('prevents concurrent sync-size stacking and clears body drag styles on unmount', async () => {
+    vi.spyOn(courseRepository, 'findScenarioMeta').mockResolvedValue({
+      course: {
+        id: 'linux-fundamentals',
+        title: 'Linux 基础',
+        description: '基础课程',
+        difficulty: 'Beginner',
+        scenarios: [
+          {
+            id: 'demo-3',
+            title: 'Demo 3',
+            description: 'Demo',
+            mode: 'hands-on',
+            estimatedMinutes: 5,
+            tags: ['ls'],
+          },
+        ],
+      },
+      scenario: {
+        id: 'demo-3',
+        title: 'Demo 3',
+        description: 'Demo',
+        mode: 'hands-on',
+        estimatedMinutes: 5,
+        tags: ['ls'],
+      },
+      orderIndex: 0,
+    })
+
+    vi.spyOn(courseRepository, 'getScenario').mockResolvedValue({
+      id: 'demo-3',
+      title: 'Demo 3',
+      description: 'Demo',
+      steps: [
+        {
+          index: 0,
+          title: 'Step 0',
+          textPath: 'step0.md',
+        },
+      ],
+    })
+
+    vi.spyOn(courseRepository, 'getStepMarkdown').mockResolvedValue('## Step 0\n\n正文\n')
+
+    let resolveSync!: (ok: boolean) => void
+    const syncTerminalSizeMock = vi.fn().mockImplementation(
+      () =>
+        new Promise<boolean>((resolve) => {
+          resolveSync = resolve
+        }),
+    )
+
+    const mockRouter = { navigate: vi.fn() } as unknown as HashRouter
+    const mockVm = {
+      subscribeStatus: vi.fn((cb: (ev: { kind: 'ready'; message: string; progress: number }) => void) => {
+        cb({ kind: 'ready', message: 'Linux 终端已就绪', progress: 100 })
+        return () => {}
+      }),
+      getActiveContextId: () => 'scenario:demo-3',
+      setActiveContextId: vi.fn(),
+      hasEmulator: () => true,
+      isReady: () => true,
+      isPaused: () => false,
+      isBusy: () => false,
+      isOperationInProgress: () => false,
+      ensureBooted: vi.fn().mockResolvedValue(undefined),
+      getStatus: () => ({ kind: 'ready' as const, message: 'Linux 终端已就绪', progress: 100 }),
+      sendTextQueued: vi.fn().mockResolvedValue(undefined),
+    } as unknown as VmEngine
+
+    const mockBridge = {
+      tracker: new CommandInputTracker(),
+      runSetup: vi.fn().mockResolvedValue(true),
+      runShellCheck: vi.fn(),
+      syncTerminalSize: syncTerminalSizeMock,
+    } as unknown as VmBridge
+
+    const mockTerminal = {
+      mount: vi.fn(),
+      unmount: vi.fn(),
+      fit: vi.fn(),
+      getDimensions: () => ({ rows: 24, cols: 80 }),
+      getFontSize: () => 14,
+      setFontSize: vi.fn(),
+      resetDisplay: vi.fn(),
+      writeln: vi.fn(),
+      focus: vi.fn(),
+      clearScreen: vi.fn(),
+      sendCommand: vi.fn(),
+    } as unknown as TerminalController
+
+    const view = new WorkspaceView(
+      mockRouter,
+      mockVm,
+      mockBridge,
+      mockTerminal,
+      new AppStorage(),
+      { open: vi.fn() } as unknown as CheatSheetDrawer,
+    )
+
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    await view.mount(container, 'linux-fundamentals', 'demo-3', 0)
+
+    const syncBtn = container.querySelector<HTMLButtonElement>('[data-action="sync-size"]')!
+    syncBtn.click()
+    syncBtn.click()
+    syncBtn.click()
+    await Promise.resolve()
+
+    expect(syncTerminalSizeMock).toHaveBeenCalledTimes(1)
+
+    resolveSync(true)
+    await new Promise((r) => setTimeout(r, 10))
+
+    // 开始分栏拖拽后立即 unmount，body 全局样式与 dragging 类必须复位
+    const resizer = container.querySelector<HTMLElement>('#ws-resizer')!
+    const ev =
+      typeof PointerEvent !== 'undefined'
+        ? new PointerEvent('pointerdown', { bubbles: true })
+        : new Event('pointerdown', { bubbles: true })
+    resizer.dispatchEvent(ev)
+
+    expect(document.body.style.cursor).toBe('col-resize')
+    expect(document.body.style.userSelect).toBe('none')
+    expect(resizer.classList.contains('dragging')).toBe(true)
+
+    view.unmount()
+    expect(document.body.style.cursor).toBe('')
+    expect(document.body.style.userSelect).toBe('')
+    expect(resizer.classList.contains('dragging')).toBe(false)
+  })
 })

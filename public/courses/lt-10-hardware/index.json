@@ -9,7 +9,7 @@
         "check": {
           "description": "使用 uname -a 确认内核与指令集架构，并读取 /proc/cpuinfo 盘点处理器型号、核数与硬件加速标志位",
           "commandPatterns": [
-            "(?:^|[;&|\\s])uname(?:\\s|$)",
+            "(?:^|[;&|\\s])uname(?:[\\s;&|]|$)",
             "/proc/cpuinfo"
           ],
           "hint": "拿到陌生节点先从内核源头摸清底座：请在右侧终端依次执行 uname -a 与 /proc/cpuinfo 筛选命令，核对架构与指令集 flags 后再点击验证。"

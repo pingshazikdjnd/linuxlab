@@ -407,4 +407,97 @@ describe('VmEngine lifecycle & concurrency', () => {
     expect(engine.getActiveContextId()).toBeNull()
     expect(engine.isReady()).toBe(true)
   })
+
+  it('removes download-progress listener on finish/error and ignores stale or paused progress events', async () => {
+    vi.useFakeTimers()
+    const coldBaselineBytes = new Uint8Array([99, 88]).buffer
+    const createdInstances: Array<{
+      emit: (event: string, ...args: any[]) => void
+      remove_listener: ReturnType<typeof vi.fn>
+    }> = []
+
+    let bootIdx = 0
+    class MockV86 implements V86Instance {
+      private listeners = new Map<string, Set<(...args: any[]) => void>>()
+      remove_listener = vi.fn((event: string, cb: (...args: any[]) => void) => {
+        this.listeners.get(event)?.delete(cb)
+      })
+      constructor(_config: V86Config) {
+        const idx = ++bootIdx
+        createdInstances.push(this)
+        setTimeout(() => {
+          if (idx === 1) {
+            this.emit('download-error', { file_name: 'linux.iso' })
+          } else {
+            for (const ch of 'login: ') {
+              this.emit('serial0-output-byte', ch.charCodeAt(0))
+            }
+          }
+        }, 5)
+      }
+      add_listener(event: string, cb: (...args: any[]) => void) {
+        if (!this.listeners.has(event)) this.listeners.set(event, new Set())
+        this.listeners.get(event)!.add(cb)
+      }
+      emit(event: string, ...args: any[]) {
+        for (const cb of this.listeners.get(event) ?? []) cb(...args)
+      }
+      serial0_send() {}
+      stop = vi.fn().mockResolvedValue(undefined)
+      run = vi.fn().mockResolvedValue(undefined)
+      restore_state = vi.fn().mockResolvedValue(undefined)
+      save_state = vi.fn().mockResolvedValue(coldBaselineBytes)
+      destroy = vi.fn().mockResolvedValue(undefined)
+    }
+
+    window.V86 = MockV86 as unknown as Window['V86']
+    const engine = new VmEngine({
+      useSnapshot: false,
+      profile: {
+        id: 'test-vm',
+        name: 'Test VM',
+        description: 'Test VM profile',
+        memoryMB: 32,
+        vgaMemoryMB: 2,
+        libPath: 'v86/libv86.js',
+        wasmPath: 'v86/v86.wasm',
+        biosPath: 'v86/seabios.bin',
+        vgaBiosPath: 'v86/vgabios.bin',
+        cdromPath: 'v86/linux.iso',
+        snapshotPath: 'v86/vm.state-v1.bin',
+        shell: 'ash',
+        defaultUser: 'root',
+        capabilities: ['busybox', 'ash'],
+      },
+    })
+
+    // 1. 启动失败销毁旧实例
+    const failBoot = engine.ensureBooted().catch((err) => err)
+    await vi.advanceTimersByTimeAsync(50)
+    const err = await failBoot
+    expect(err).toBeInstanceOf(Error)
+    expect(engine.getStatus().kind).toBe('error')
+
+    const failedInst = createdInstances[0]
+    expect(failedInst.remove_listener).toHaveBeenCalledWith('download-progress', expect.any(Function))
+    // 若强制按 listener 引用再次派发或对旧实例触发，不应覆盖 error 状态
+    failedInst.emit('download-progress', { file_name: 'linux.iso', lengthComputable: true, loaded: 50, total: 100 })
+    expect(engine.getStatus().kind).toBe('error')
+
+    // 2. 冷启动成功并 pause() 后，解绑生效且不再篡改为 loading
+    const okBoot = engine.ensureBooted()
+    await vi.advanceTimersByTimeAsync(2500)
+    await okBoot
+    expect(engine.isReady()).toBe(true)
+
+    const liveInst = createdInstances[1]
+    expect(liveInst.remove_listener).toHaveBeenCalledWith('download-progress', expect.any(Function))
+
+    await engine.pause()
+    expect(engine.isPaused()).toBe(true)
+    expect(engine.getStatus().kind).toBe('idle')
+
+    liveInst.emit('download-progress', { file_name: 'linux.iso', lengthComputable: true, loaded: 60, total: 100 })
+    expect(engine.getStatus().kind).toBe('idle')
+  })
 })

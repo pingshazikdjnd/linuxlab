@@ -9,7 +9,7 @@
         "check": {
           "description": "用 dmesg | head 与 dmesg | tail 分别查看内核开机早期硬件探测与最新运行事件",
           "commandPatterns": [
-            "(?:^|[;&|\\s])dmesg(?:\\s|$)"
+            "(?:^|[;&|\\s])dmesg(?:[\\s;&|]|$)"
           ],
           "hint": "应用日志留白时立刻向内核要答案：请在右侧终端依次执行 dmesg | head -n 20 与 dmesg | tail -n 20 观察启动与最新内核事件后再点击验证。"
         }
@@ -20,8 +20,8 @@
         "check": {
           "description": "使用 dmesg | grep -iE 按子系统筛选内存、CPU、磁盘、网卡或错误类高危内核事件",
           "commandPatterns": [
-            "(?:^|[;&|\\s])dmesg(?:\\s|$)",
-            "(?:^|[;&|\\s])grep(?:\\s|$)"
+            "(?:^|[;&|\\s])dmesg(?:[\\s;&|]|$)",
+            "(?:^|[;&|\\s])grep(?:[\\s;&|]|$)"
           ],
           "hint": "海量内核输出切忌肉眼翻屏：请在右侧终端执行 dmesg | grep -iE \"memory|eth|ata|cpu|err\" | head -n 20 提取关键线索后再点击验证。"
         }

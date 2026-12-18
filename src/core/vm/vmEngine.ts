@@ -324,8 +324,13 @@ export class VmEngine {
       }
     })
 
-    emulator.add_listener('download-progress', (e: { file_name?: string; lengthComputable?: boolean; loaded?: number; total?: number }) => {
-      if (this.isReady()) return
+    const onDownloadProgress = (e: {
+      file_name?: string
+      lengthComputable?: boolean
+      loaded?: number
+      total?: number
+    }) => {
+      if (this.emulator !== emulator || this.isReady() || this.paused) return
       const name = (e.file_name || '镜像').split('/').pop() || '镜像'
       if (e.lengthComputable && e.total && e.loaded !== undefined) {
         const pct = Math.min(99, Math.round((e.loaded / e.total) * 100))
@@ -333,7 +338,8 @@ export class VmEngine {
       } else {
         this.emitStatus({ kind: 'loading', message: `正在加载 ${name}…` })
       }
-    })
+    }
+    emulator.add_listener('download-progress', onDownloadProgress)
 
     await new Promise<void>((resolve, reject) => {
       let settled = false
@@ -358,6 +364,7 @@ export class VmEngine {
         if (onBootByte) emulator.remove_listener('serial0-output-byte', onBootByte)
         if (onReady) emulator.remove_listener('emulator-ready', onReady)
         if (onDownloadError) emulator.remove_listener('download-error', onDownloadError)
+        if (onDownloadProgress) emulator.remove_listener('download-progress', onDownloadProgress)
       }
 
       const finish = (err?: Error) => {

@@ -100,6 +100,8 @@ export class SandboxView {
   private mounted = false
   private actionSeq = 0
   private activeActionToken: number | null = null
+  private syncSizeSeq = 0
+  private activeSyncSizeToken: number | null = null
   private loadSeq = 0
 
   constructor(
@@ -211,17 +213,29 @@ export class SandboxView {
         this.terminal.setFontSize(next)
         this.storage.updatePreferences({ terminalFontSize: next })
       } else if (action === 'sync-size') {
-        const seq = this.loadSeq
-        this.terminal.fit()
-        const { rows, cols } = this.terminal.getDimensions()
-        const synced = await this.bridge.syncTerminalSize(rows, cols)
-        if (!this.mounted || seq !== this.loadSeq) return
-        if (synced) {
-          showToast(`已同步 TTY 尺寸：${cols} × ${rows}`, 'success', 1600)
-        } else {
-          showToast('同步尺寸超时或虚拟机未就绪（若在 vi/top 中请先退出再试）', 'warn', 2200)
+        if (this.activeSyncSizeToken !== null || this.vm.isOperationInProgress()) {
+          showToast('虚拟机正在执行任务中，请稍候…', 'warn', 1600)
+          return
         }
-        this.terminal.focus()
+        const seq = this.loadSeq
+        const myToken = ++this.syncSizeSeq
+        this.activeSyncSizeToken = myToken
+        try {
+          this.terminal.fit()
+          const { rows, cols } = this.terminal.getDimensions()
+          const synced = await this.bridge.syncTerminalSize(rows, cols)
+          if (!this.mounted || seq !== this.loadSeq) return
+          if (synced) {
+            showToast(`已同步 TTY 尺寸：${cols} × ${rows}`, 'success', 1600)
+          } else {
+            showToast('同步尺寸超时或虚拟机未就绪（若在 vi/top 中请先退出再试）', 'warn', 2200)
+          }
+          this.terminal.focus()
+        } finally {
+          if (this.activeSyncSizeToken === myToken) {
+            this.activeSyncSizeToken = null
+          }
+        }
       } else if (action === 'clear-term') {
         this.terminal.clearScreen()
         this.terminal.focus()
@@ -288,6 +302,7 @@ export class SandboxView {
     container.appendChild(this.root)
     this.mounted = true
     this.activeActionToken = null
+    this.activeSyncSizeToken = null
 
     this.terminal.mount(this.terminalSlot)
     this.unsubscribeVm?.()
