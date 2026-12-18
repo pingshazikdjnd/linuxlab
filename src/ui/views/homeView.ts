@@ -9,8 +9,9 @@ import {
 } from '../../core/course/types'
 import type { HashRouter } from '../../core/router'
 import type { AppStorage } from '../../core/storage'
-import { escapeHtml } from '../../utils/html'
+import { escapeHtml, splitScenarioTitle } from '../../utils/html'
 import type { CheatSheetDrawer } from '../components/cheatSheetDrawer'
+import { showConfirmDialog } from '../components/confirmDialog'
 import { showToast } from '../components/toast'
 
 type ModeFilter = 'all' | 'interactive' | ScenarioMode
@@ -81,11 +82,18 @@ export class HomeView {
       } else if (action === 'open-cheatsheet') {
         this.drawer.open()
       } else if (action === 'reset-progress') {
-        if (window.confirm('确定要清空所有学习完成记录吗？（终端偏好设置会保留）')) {
+        void showConfirmDialog({
+          title: '清空学习进度',
+          message: '确定要清空所有关卡与步骤的完成记录吗？你的终端字号、主题与分栏偏好会保留。',
+          confirmText: '确认清空',
+          cancelText: '暂不清空',
+          tone: 'danger',
+        }).then((confirmed) => {
+          if (!confirmed || !this.mounted) return
           this.storage.resetProgress()
           showToast('学习进度已重置', 'info')
           this.render()
-        }
+        })
       }
     })
 
@@ -123,7 +131,7 @@ export class HomeView {
       } catch (err) {
         if (!this.mounted || seq !== this.loadSeq) return
         const msg = err instanceof Error ? err.message : String(err)
-        this.root.innerHTML = `<div class="error-panel">课程目录加载失败：${escapeHtml(msg)}。请确认通过 <code>pnpm run dev</code> 启动本地服务。</div>`
+        this.root.innerHTML = `<div class="error-panel">课程目录加载失败：${escapeHtml(msg)}。请检查网络连接后刷新重试（本地开发请确认已启动预览或开发服务）。</div>`
         return
       }
     }
@@ -163,9 +171,10 @@ export class HomeView {
       const course = this.courses.find((c) => c.id === last.courseId)
       const scenario = course?.scenarios.find((s) => s.id === last.scenarioId)
       if (course && scenario) {
+        const { mainTitle } = splitScenarioTitle(scenario.title)
         continueBlock = `
-          <button type="button" class="btn-primary" data-open-scenario="${escapeHtml(scenario.id)}" data-course-id="${escapeHtml(course.id)}" data-step-index="${last.stepIndex}">
-            ▶ 继续学习：${escapeHtml(scenario.title)}
+          <button type="button" class="btn-primary" data-open-scenario="${escapeHtml(scenario.id)}" data-course-id="${escapeHtml(course.id)}" data-step-index="${last.stepIndex}" title="${escapeHtml(scenario.title)}">
+            ▶ 继续学习：${escapeHtml(mainTitle)}
           </button>
         `
       }
@@ -185,7 +194,7 @@ export class HomeView {
       <div class="home-container">
         <section class="hero-card">
           <div class="hero-main">
-            <div class="hero-kicker">纯离线运行 · 浏览器 x86 真机内核 · 0.6s 快照秒开</div>
+            <div class="hero-kicker">纯离线运行 · 浏览器 x86 真机内核 · 快照秒级恢复</div>
             <h1>Linux 命令行实战工作台</h1>
             <p class="hero-desc">
               拒绝枯燥背参数——每一关都从真实开发与运维现场切入，在浏览器里的真实 Linux 内核中亲手验证、排错并一键验收。全站共 <strong>${totalCount}</strong> 个系统化关卡（其中 <strong>${interactiveCount}</strong> 关支持真机实操）。
@@ -305,15 +314,19 @@ export class HomeView {
             .map(({ course, scenario }) => {
               const done = completedSet.has(scenario.id)
               const modeInfo = MODE_META[scenario.mode]
+              const { mainTitle, cmdHint } = splitScenarioTitle(scenario.title)
               return `
                 <article class="scenario-row ${done ? 'is-done' : ''}" role="button" tabindex="0" data-open-scenario="${escapeHtml(scenario.id)}" data-course-id="${escapeHtml(course.id)}">
                   <div class="scenario-row-main">
                     <div class="scenario-row-meta">
                       <span class="course-crumb">${escapeHtml(course.title)}</span>
-                      <span class="mode-badge mode-${scenario.mode}">${modeInfo.shortLabel}</span>
+                      <span class="mode-badge mode-${scenario.mode}">${modeInfo.label}</span>
                       ${done ? '<span class="done-badge">✓ 已完成</span>' : ''}
                     </div>
-                    <h3>${escapeHtml(scenario.title)}</h3>
+                    <div class="scenario-title-row">
+                      <h3>${escapeHtml(mainTitle)}</h3>
+                      ${cmdHint ? `<code class="cmd-hint-chip">${escapeHtml(cmdHint)}</code>` : ''}
+                    </div>
                     <p>${escapeHtml(scenario.description)}</p>
                   </div>
                   <span class="row-cta">${scenario.mode === 'reading' ? '阅读 →' : '开始实战 →'}</span>
@@ -351,11 +364,16 @@ export class HomeView {
             const partial = visibleScenarios.filter((s) => s.mode === 'partial').length
             const reading = visibleScenarios.filter((s) => s.mode === 'reading').length
 
+            const isComplete = total > 0 && done === total
+
             return `
-              <article class="course-card" role="button" tabindex="0" data-open-course="${escapeHtml(course.id)}">
+              <article class="course-card ${isComplete ? 'is-complete' : ''}" role="button" tabindex="0" data-open-course="${escapeHtml(course.id)}">
                 <div class="course-card-top">
                   <span class="diff-badge diff-${course.difficulty}">${DIFFICULTY_LABEL[course.difficulty]}</span>
-                  <span class="course-count">${visibleScenarios.length} 关</span>
+                  <div class="course-card-top-right">
+                    ${isComplete ? '<span class="complete-ribbon">✓ 已通关</span>' : ''}
+                    <span class="course-count">${visibleScenarios.length} 关</span>
+                  </div>
                 </div>
                 <h3>${escapeHtml(course.title)}</h3>
                 <p class="course-card-desc">${escapeHtml(course.description)}</p>
@@ -365,9 +383,9 @@ export class HomeView {
                 </div>
                 <div class="course-card-footer">
                   <div class="mode-dots">
-                    ${handsOn ? `<span class="dot-hands">● 可实操 ${handsOn}</span>` : ''}
-                    ${partial ? `<span class="dot-partial">● 适配 ${partial}</span>` : ''}
-                    ${reading ? `<span class="dot-reading">● 阅读 ${reading}</span>` : ''}
+                    ${handsOn ? `<span class="dot-hands">● 真机实操 ${handsOn}</span>` : ''}
+                    ${partial ? `<span class="dot-partial">● 适配实操 ${partial}</span>` : ''}
+                    ${reading ? `<span class="dot-reading">● 深度精读 ${reading}</span>` : ''}
                   </div>
                   <span class="card-enter">进入模块 →</span>
                 </div>

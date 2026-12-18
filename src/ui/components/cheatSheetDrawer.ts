@@ -14,6 +14,7 @@ const CATEGORIES = [
   '系统进程',
   '网络归档',
   'Shell 与工具',
+  '退出码与排错',
 ] as const
 
 const STATUS_META: Record<CompatibilityStatus, { label: string; cls: string }> = {
@@ -27,6 +28,7 @@ export class CheatSheetDrawer {
   private searchInput: HTMLInputElement
   private listEl: HTMLDivElement
   private tabsEl: HTMLDivElement
+  private countEl: HTMLSpanElement
   private activeCategory = '全部'
   private activeStatus: 'all' | CompatibilityStatus = 'all'
   private isOpen = false
@@ -45,11 +47,14 @@ export class CheatSheetDrawer {
         </div>
         <div class="drawer-controls">
           <input type="search" class="search-input" id="cheatsheet-search" aria-label="搜索 Linux 命令与 BusyBox 差异写法" placeholder="搜索命令、场景或报错（如 tar / find / free / history）…" />
-          <div class="drawer-status-filters">
-            <button type="button" class="pill-btn active" data-status="all">全部 (${CHEAT_SHEET_ITEMS.length})</button>
-            <button type="button" class="pill-btn" data-status="supported">直接可用</button>
-            <button type="button" class="pill-btn" data-status="adapted">BusyBox 适配</button>
-            <button type="button" class="pill-btn" data-status="missing">未内置</button>
+          <div class="drawer-status-row">
+            <div class="drawer-status-filters">
+              <button type="button" class="pill-btn active" data-status="all">全部 (${CHEAT_SHEET_ITEMS.length})</button>
+              <button type="button" class="pill-btn" data-status="supported">直接可用</button>
+              <button type="button" class="pill-btn" data-status="adapted">BusyBox 适配</button>
+              <button type="button" class="pill-btn" data-status="missing">未内置</button>
+            </div>
+            <span class="drawer-match-count" id="cheatsheet-count"></span>
           </div>
           <div class="drawer-tabs" id="cheatsheet-tabs"></div>
         </div>
@@ -62,6 +67,7 @@ export class CheatSheetDrawer {
     this.searchInput = this.backdrop.querySelector('#cheatsheet-search') as HTMLInputElement
     this.listEl = this.backdrop.querySelector('#cheatsheet-list') as HTMLDivElement
     this.tabsEl = this.backdrop.querySelector('#cheatsheet-tabs') as HTMLDivElement
+    this.countEl = this.backdrop.querySelector('#cheatsheet-count') as HTMLSpanElement
 
     this.renderCategoryTabs()
     this.bindEvents()
@@ -101,7 +107,7 @@ export class CheatSheetDrawer {
       const copyBtn = target.closest<HTMLElement>('[data-copy]')
       if (copyBtn) {
         const text = decodeDataAttr(copyBtn.dataset.copy)
-        if (text) void copyToClipboard(text)
+        if (text) void copyToClipboard(text, copyBtn)
       }
     })
 
@@ -136,6 +142,7 @@ export class CheatSheetDrawer {
 
   private renderList(): void {
     const items = this.filterItems()
+    this.countEl.textContent = `匹配 ${items.length} 条`
     if (items.length === 0) {
       this.listEl.innerHTML = `<div class="empty-state">没有匹配的命令条目——试试搜索命令名（如 tar、awk）或切回「全部」分类。</div>`
       return

@@ -5,6 +5,7 @@ import type { VmEngine } from '../../core/vm/vmEngine'
 import type { VmStatusEvent } from '../../core/vm/types'
 import { escapeHtml } from '../../utils/html'
 import type { CheatSheetDrawer } from '../components/cheatSheetDrawer'
+import { createMobileKeybar } from '../components/mobileKeybar'
 import { showToast } from '../components/toast'
 
 interface SandboxPreset {
@@ -154,6 +155,16 @@ export class SandboxView {
     this.statusText = this.root.querySelector('#sandbox-status-text') as HTMLSpanElement
     this.progressBar = this.root.querySelector('#sandbox-progress') as HTMLDivElement
 
+    this.root.appendChild(
+      createMobileKeybar((seq) => {
+        if (!this.vm.isReady()) {
+          showToast('虚拟机正在启动，请稍候再试', 'warn', 1500)
+          return
+        }
+        this.terminal.sendRawInput(seq)
+      }),
+    )
+
     this.bindEvents()
   }
 
@@ -266,13 +277,13 @@ export class SandboxView {
             this.terminal.focus()
             showToast('Linux 沙盒已恢复到干净初始状态', 'success')
           } else {
-            showToast('环境重置失败，可再次重试或使用 ?fresh=1 冷启动', 'error')
+            showToast('环境重置失败，请再次点击「↺ 重置环境」重试或刷新页面', 'error')
           }
         } catch (err) {
           if (!this.mounted || seq !== this.loadSeq) return
           const msg = err instanceof Error ? err.message : String(err)
           this.terminal.writeln(`\r\n\x1b[31m[重置失败] ${msg}\x1b[0m`)
-          showToast('环境重置失败，可再次重试或使用 ?fresh=1 冷启动', 'error', 2800)
+          showToast('环境重置失败，请再次点击「↺ 重置环境」重试或刷新页面', 'error', 2800)
         } finally {
           if (this.activeActionToken === myToken) {
             this.activeActionToken = null

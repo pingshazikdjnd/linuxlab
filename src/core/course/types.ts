@@ -71,7 +71,7 @@ export const MODE_META: Record<
 > = {
   'hands-on': {
     label: '真机实操',
-    shortLabel: '可实操',
+    shortLabel: '真机实操',
     description: '全部命令均可在右侧真实 Linux 内核中直接运行，并自动验收环境状态',
   },
   partial: {
@@ -81,7 +81,7 @@ export const MODE_META: Record<
   },
   reading: {
     label: '深度精读',
-    shortLabel: '精读课',
+    shortLabel: '深度精读',
     description: '聚焦集群、网络与完整发行版工具的底层原理、排障链路与生产反模式',
   },
 }

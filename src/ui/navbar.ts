@@ -5,6 +5,7 @@ import type { CheatSheetDrawer } from './components/cheatSheetDrawer'
 export class GlobalNavbar {
   private el: HTMLElement
   private progressBadgeEl: HTMLSpanElement
+  private themeToggleBtn: HTMLButtonElement
   private navHomeBtn: HTMLButtonElement
   private navSandboxBtn: HTMLButtonElement
   private totalScenarios = 62
@@ -32,6 +33,10 @@ export class GlobalNavbar {
       </div>
       <div class="topbar-right">
         <span class="progress-pill" id="global-progress-pill" title="已通关关卡数">已完成 0 / 62</span>
+        <button type="button" class="topbar-theme-btn" id="toggle-theme-btn" title="切换深色 / 浅色阅读主题（终端保持高对比深色）" aria-label="切换主题">
+          <span class="theme-icon" aria-hidden="true">☀</span>
+          <span class="theme-label">浅色</span>
+        </button>
         <button type="button" class="topbar-action-btn" id="open-cheatsheet-btn" title="打开命令速查与 BusyBox 差异手册 (Ctrl+K)">
           <span>命令速查</span>
           <kbd>Ctrl K</kbd>
@@ -41,6 +46,7 @@ export class GlobalNavbar {
     container.appendChild(this.el)
 
     this.progressBadgeEl = this.el.querySelector('#global-progress-pill') as HTMLSpanElement
+    this.themeToggleBtn = this.el.querySelector('#toggle-theme-btn') as HTMLButtonElement
     this.navHomeBtn = this.el.querySelector('.topbar-nav [data-nav="home"]') as HTMLButtonElement
     this.navSandboxBtn = this.el.querySelector('.topbar-nav [data-nav="sandbox"]') as HTMLButtonElement
 
@@ -53,13 +59,35 @@ export class GlobalNavbar {
         else if (dest === 'sandbox') this.router.navigate({ view: 'sandbox' })
         return
       }
+      if (target.closest('#toggle-theme-btn')) {
+        const next = this.storage.getPreferences().theme === 'light' ? 'dark' : 'light'
+        this.storage.updatePreferences({ theme: next })
+        return
+      }
       if (target.closest('#open-cheatsheet-btn')) {
         this.drawer.open()
       }
     })
 
-    this.storage.subscribe(() => this.refreshProgress())
+    this.storage.subscribe(() => {
+      this.refreshProgress()
+      this.refreshThemeButton()
+    })
     this.refreshProgress()
+    this.refreshThemeButton()
+  }
+
+  private refreshThemeButton(): void {
+    const isLight = this.storage.getPreferences().theme === 'light'
+    const iconEl = this.themeToggleBtn.querySelector('.theme-icon')
+    const labelEl = this.themeToggleBtn.querySelector('.theme-label')
+    if (iconEl) iconEl.textContent = isLight ? '☾' : '☀'
+    if (labelEl) labelEl.textContent = isLight ? '深色' : '浅色'
+    this.themeToggleBtn.setAttribute(
+      'title',
+      isLight ? '切换到深色 IDE 主题' : '切换到浅色阅读主题（终端保持高对比深色）',
+    )
+    this.themeToggleBtn.setAttribute('aria-pressed', String(isLight))
   }
 
   setValidScenarioIds(ids: Iterable<string>): void {

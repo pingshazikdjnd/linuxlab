@@ -1,9 +1,13 @@
 const STORAGE_KEY = 'linuxlab:state:v2'
 
+export type ThemeMode = 'dark' | 'light'
+
 export interface UserPreferences {
   terminalFontSize: number
+  docFontSize: number
   allowQuickSend: boolean
   splitRatio: number
+  theme: ThemeMode
 }
 
 export interface LastVisited {
@@ -23,8 +27,10 @@ export interface PersistedState {
 
 const DEFAULT_PREFERENCES: UserPreferences = {
   terminalFontSize: 14,
+  docFontSize: 15,
   allowQuickSend: false,
   splitRatio: 0.47,
+  theme: 'dark',
 }
 
 function createDefaultState(): PersistedState {
@@ -118,6 +124,11 @@ export class AppStorage {
         typeof rawFont === 'number' && Number.isFinite(rawFont)
           ? Math.max(12, Math.min(20, Math.round(rawFont)))
           : DEFAULT_PREFERENCES.terminalFontSize
+      const rawDocFont = rawPrefs.docFontSize
+      const docFontSize =
+        typeof rawDocFont === 'number' && Number.isFinite(rawDocFont)
+          ? Math.max(13, Math.min(20, Math.round(rawDocFont)))
+          : DEFAULT_PREFERENCES.docFontSize
       const rawRatio = rawPrefs.splitRatio
       const splitRatio =
         typeof rawRatio === 'number' && Number.isFinite(rawRatio)
@@ -127,6 +138,10 @@ export class AppStorage {
         rawPrefs.allowQuickSend !== undefined
           ? Boolean(rawPrefs.allowQuickSend)
           : DEFAULT_PREFERENCES.allowQuickSend
+      const theme: ThemeMode =
+        rawPrefs.theme === 'light' || rawPrefs.theme === 'dark'
+          ? rawPrefs.theme
+          : DEFAULT_PREFERENCES.theme
 
       return {
         version: 2,
@@ -135,8 +150,10 @@ export class AppStorage {
         lastVisited,
         preferences: {
           terminalFontSize,
+          docFontSize,
           allowQuickSend,
           splitRatio,
+          theme,
         },
       }
     } catch {

@@ -15,13 +15,20 @@ describe('AppStorage', () => {
     s1.markStepCompleted('lf-1-navigation', 1, 2)
     expect(s1.isScenarioCompleted('lf-1-navigation')).toBe(true)
 
-    s1.updatePreferences({ allowQuickSend: true, terminalFontSize: 16 })
+    s1.updatePreferences({
+      allowQuickSend: true,
+      terminalFontSize: 16,
+      docFontSize: 18,
+      theme: 'light',
+    })
     s1.recordVisit('linux-fundamentals', 'lf-1-navigation', 1)
 
     const s2 = new AppStorage()
     expect(s2.isScenarioCompleted('lf-1-navigation')).toBe(true)
     expect(s2.getPreferences().allowQuickSend).toBe(true)
     expect(s2.getPreferences().terminalFontSize).toBe(16)
+    expect(s2.getPreferences().docFontSize).toBe(18)
+    expect(s2.getPreferences().theme).toBe('light')
     expect(s2.getLastVisited()?.scenarioId).toBe('lf-1-navigation')
   })
 
@@ -35,6 +42,8 @@ describe('AppStorage', () => {
         lastVisited: { courseId: '', scenarioId: 'x', stepIndex: -1, updatedAt: 'bad' },
         preferences: {
           terminalFontSize: -5,
+          docFontSize: 99,
+          theme: 'neon',
           splitRatio: 'bad',
           allowQuickSend: 1,
         },
@@ -46,6 +55,8 @@ describe('AppStorage', () => {
     expect(s1.getState().completedScenarios).toEqual(['lf-1-navigation'])
     expect(s1.getLastVisited()).toBeNull()
     expect(s1.getPreferences().terminalFontSize).toBe(12)
+    expect(s1.getPreferences().docFontSize).toBe(20)
+    expect(s1.getPreferences().theme).toBe('dark')
     expect(s1.getPreferences().splitRatio).toBe(0.47)
     expect(s1.getPreferences().allowQuickSend).toBe(true)
 

@@ -114,7 +114,29 @@ describe('renderStepMarkdown', () => {
     expect(res.html).not.toContain('<math')
     expect(res.html).not.toContain('//evil.example')
     expect(res.html).toContain('@@LLB_BLOCK_2@@')
-    expect(res.html).toContain('echo &quot;second&quot;')
+    expect(res.html).toContain('&quot;second&quot;')
+    const doc = new DOMParser().parseFromString(`<body>${res.html}</body>`, 'text/html')
+    expect(doc.querySelector('.exec-card-code code')?.textContent).toBe('echo "second"')
+  })
+
+  it('wraps markdown tables in .table-scroll and applies lightweight syntax tokens', () => {
+    const md = [
+      '| 参数 | 含义 |',
+      '| :--- | :--- |',
+      '| `-la` | 列出隐藏文件 |',
+      '',
+      '```bash',
+      '# 列出详情',
+      'ls -la /root',
+      '```{{exec}}',
+    ].join('\n')
+
+    const res = renderStepMarkdown(md, { allowQuickSend: true })
+    expect(res.html).toContain('<div class="table-scroll"><table>')
+    expect(res.html).toContain('tok-comment')
+    expect(res.html).toContain('tok-flag')
+    const doc = new DOMParser().parseFromString(`<body>${res.html}</body>`, 'text/html')
+    expect(doc.querySelector('.exec-card-code code')?.textContent).toBe('# 列出详情\nls -la /root')
   })
 
   it('renders insight callouts and interactive micro-quiz details blocks cleanly', () => {

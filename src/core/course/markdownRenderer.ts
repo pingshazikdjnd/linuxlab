@@ -1,5 +1,6 @@
 import { Marked } from 'marked'
 import { encodeDataAttr, escapeHtml } from '../../utils/html'
+import { highlightCode } from './syntaxHighlight'
 
 export interface RenderMarkdownOptions {
   allowQuickSend: boolean
@@ -268,6 +269,12 @@ function enhanceCallouts(html: string): string {
   })
 }
 
+function wrapTables(html: string): string {
+  return html.replace(/<table\b[\s\S]*?<\/table>/gi, (tableHtml) => {
+    return `<div class="table-scroll">${tableHtml}</div>`
+  })
+}
+
 export function extractExecCommands(markdown: string): string[] {
   const cmds: string[] = []
   const nonce = Math.random().toString(36).slice(2, 10)
@@ -316,7 +323,8 @@ export function renderStepMarkdown(
         ? `<button type="button" class="cmd-action-btn cmd-run-btn" data-action="run-cmd" data-cmd="${encoded}" title="一键发送到终端执行">▶ 执行</button>`
         : ''
 
-    const card = `<div class="exec-card" data-lang="${escapeHtml(lang || 'bash')}">
+    const effectiveLang = lang || 'bash'
+    const card = `<div class="exec-card" data-lang="${escapeHtml(effectiveLang)}">
       <div class="exec-card-header">
         <span class="exec-card-label"><span class="exec-prompt-glyph">$</span> ${badgeText}</span>
         <div class="exec-card-actions">
@@ -324,7 +332,7 @@ export function renderStepMarkdown(
           ${runBtn}
         </div>
       </div>
-      <pre class="exec-card-code"><code>${escapeHtml(code)}</code></pre>
+      <pre class="exec-card-code"><code>${highlightCode(code, effectiveLang)}</code></pre>
     </div>`
 
     return `\n\n${createPlaceholder(card)}\n\n`
@@ -356,13 +364,14 @@ export function renderStepMarkdown(
       code({ text, lang }: { text: string; lang?: string }) {
         const cleanCode = text.replace(/\n$/, '')
         const encoded = encodeDataAttr(cleanCode)
-        const langLabel = lang ? escapeHtml(lang) : 'shell'
-        const blockHtml = `<div class="code-block">
+        const rawLang = (lang || '').trim()
+        const langLabel = rawLang ? escapeHtml(rawLang) : 'shell'
+        const blockHtml = `<div class="code-block" data-lang="${escapeHtml(rawLang || 'shell')}">
           <div class="code-block-header">
             <span class="code-lang">${langLabel}</span>
             <button type="button" class="cmd-action-btn" data-action="copy-cmd" data-cmd="${encoded}">复制</button>
           </div>
-          <pre><code>${escapeHtml(cleanCode)}</code></pre>
+          <pre><code>${highlightCode(cleanCode, rawLang || 'shell')}</code></pre>
         </div>`
         return createPlaceholder(blockHtml)
       },
@@ -371,9 +380,9 @@ export function renderStepMarkdown(
 
   let rendered = markedInstance.parse(processed) as string
 
-  // 4. 先对 Markdown 正文做白名单 DOM 清洗 + Callout 增强，再以单次全局正则还原带随机 nonce 的占位符
+  // 4. 先对 Markdown 正文做白名单 DOM 清洗 + 表格滚动包裹 + Callout 增强，再以单次全局正则还原带随机 nonce 的占位符
   //    仅对成对 <p>...</p> 包裹的块级占位符（B）剥离外层段落标签，保留行内占位符（I）所在段落完整结构
-  rendered = enhanceCallouts(sanitizeHtml(rendered))
+  rendered = wrapTables(enhanceCallouts(sanitizeHtml(rendered)))
   if (placeholders.size > 0) {
     const restoreRe = new RegExp(
       `<p>(@@LLB_B_${nonce}_\\d+@@)<\\/p>|(@@LLB_[BI]_${nonce}_\\d+@@)`,

@@ -441,4 +441,140 @@ describe('WorkspaceView concurrency & step switching', () => {
     expect(document.body.style.userSelect).toBe('')
     expect(resizer.classList.contains('dragging')).toBe(false)
   })
+
+  it('supports doc font scaling, mobile pane tab switching, mobile keybar input, and verified next-step CTA', async () => {
+    vi.spyOn(courseRepository, 'findScenarioMeta').mockResolvedValue({
+      course: {
+        id: 'linux-fundamentals',
+        title: 'Linux 基础',
+        description: '基础课程',
+        difficulty: 'Beginner',
+        scenarios: [
+          {
+            id: 'demo-4',
+            title: '1. 权限实战 (chmod / chown)',
+            description: 'Demo',
+            mode: 'hands-on',
+            estimatedMinutes: 5,
+            tags: ['chmod'],
+          },
+        ],
+      },
+      scenario: {
+        id: 'demo-4',
+        title: '1. 权限实战 (chmod / chown)',
+        description: 'Demo',
+        mode: 'hands-on',
+        estimatedMinutes: 5,
+        tags: ['chmod'],
+      },
+      orderIndex: 0,
+    })
+
+    vi.spyOn(courseRepository, 'getScenario').mockResolvedValue({
+      id: 'demo-4',
+      title: '1. 权限实战 (chmod / chown)',
+      description: 'Demo',
+      steps: [
+        {
+          index: 0,
+          title: 'Step 0',
+          textPath: 'step0.md',
+          check: { description: 'check 0', shell: 'true' },
+        },
+        {
+          index: 1,
+          title: 'Step 1',
+          textPath: 'step1.md',
+        },
+      ],
+    })
+
+    vi.spyOn(courseRepository, 'getStepMarkdown').mockResolvedValue('## Step\n\n正文内容\n')
+
+    const mockRouter = { navigate: vi.fn() } as unknown as HashRouter
+    const mockVm = {
+      subscribeStatus: vi.fn((cb: (ev: { kind: 'ready'; message: string; progress: number }) => void) => {
+        cb({ kind: 'ready', message: 'Linux 终端已就绪', progress: 100 })
+        return () => {}
+      }),
+      getActiveContextId: () => 'scenario:demo-4',
+      setActiveContextId: vi.fn(),
+      hasEmulator: () => true,
+      isReady: () => true,
+      isPaused: () => false,
+      isBusy: () => false,
+      isOperationInProgress: () => false,
+      ensureBooted: vi.fn().mockResolvedValue(undefined),
+      getStatus: () => ({ kind: 'ready' as const, message: 'Linux 终端已就绪', progress: 100 }),
+      sendTextQueued: vi.fn().mockResolvedValue(undefined),
+    } as unknown as VmEngine
+
+    const mockBridge = {
+      tracker: new CommandInputTracker(),
+      runSetup: vi.fn().mockResolvedValue(true),
+      runShellCheck: vi.fn().mockResolvedValue({ status: 'pass' }),
+      syncTerminalSize: vi.fn().mockResolvedValue(true),
+    } as unknown as VmBridge
+
+    const sendRawInputMock = vi.fn()
+    const mockTerminal = {
+      mount: vi.fn(),
+      unmount: vi.fn(),
+      fit: vi.fn(),
+      getDimensions: () => ({ rows: 24, cols: 80 }),
+      getFontSize: () => 14,
+      setFontSize: vi.fn(),
+      resetDisplay: vi.fn(),
+      writeln: vi.fn(),
+      focus: vi.fn(),
+      clearScreen: vi.fn(),
+      sendCommand: vi.fn(),
+      sendRawInput: sendRawInputMock,
+    } as unknown as TerminalController
+
+    const storage = new AppStorage()
+    const view = new WorkspaceView(
+      mockRouter,
+      mockVm,
+      mockBridge,
+      mockTerminal,
+      storage,
+      { open: vi.fn() } as unknown as CheatSheetDrawer,
+    )
+
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    await view.mount(container, 'linux-fundamentals', 'demo-4', 0)
+
+    // 标题拆分：顶栏仅显示干净主标题，完整标题保留在 tooltip
+    const titleEl = container.querySelector('#ws-scenario-title')!
+    expect(titleEl.textContent).toBe('1. 权限实战')
+    expect(titleEl.getAttribute('title')).toBe('1. 权限实战 (chmod / chown)')
+
+    // 正文字号调节与持久化
+    container.querySelector<HTMLButtonElement>('[data-action="doc-font-inc"]')!.click()
+    expect(storage.getPreferences().docFontSize).toBe(16)
+    expect((container.querySelector('#ws-markdown') as HTMLElement).style.getPropertyValue('--doc-font-size')).toBe('16px')
+
+    // 移动端教程 / 终端 Tab 切换与快捷按键栏
+    const splitEl = container.querySelector('#ws-split')!
+    container.querySelector<HTMLButtonElement>('[data-mobile-pane="term"]')!.click()
+    expect(splitEl.classList.contains('mobile-show-term')).toBe(true)
+
+    const escBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('.mkey-btn')).find(
+      (b) => b.textContent === 'Esc',
+    )!
+    escBtn.click()
+    expect(sendRawInputMock).toHaveBeenCalledWith('\x1b')
+
+    // 验收通过后，验收卡片直接出现「进入下一步 →」主按钮
+    container.querySelector<HTMLButtonElement>('[data-action="verify-step"]')!.click()
+    await new Promise((r) => setTimeout(r, 15))
+    const verifyNextBtn = container.querySelector<HTMLButtonElement>('#ws-verify-card [data-action="next-step"]')
+    expect(verifyNextBtn).toBeTruthy()
+    expect(verifyNextBtn!.textContent).toContain('进入下一步')
+
+    view.unmount()
+  })
 })

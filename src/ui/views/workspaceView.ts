@@ -18,8 +18,9 @@ import type { TerminalController } from '../../core/terminal/terminalController'
 import type { VmStatusEvent } from '../../core/vm/types'
 import type { VmBridge } from '../../core/vm/vmBridge'
 import type { VmEngine } from '../../core/vm/vmEngine'
-import { decodeDataAttr, escapeHtml } from '../../utils/html'
+import { decodeDataAttr, escapeHtml, splitScenarioTitle } from '../../utils/html'
 import type { CheatSheetDrawer } from '../components/cheatSheetDrawer'
+import { createMobileKeybar } from '../components/mobileKeybar'
 import { copyToClipboard, showToast } from '../components/toast'
 
 export class WorkspaceView {
@@ -31,6 +32,9 @@ export class WorkspaceView {
   private currentExecCommands: string[] = []
   private lastVerifyResult: VerificationResult | null = null
   private terminalVisible = true
+  private mobilePane: 'doc' | 'term' = 'doc'
+  private docFontSize = 15
+  private onWindowKeyDown: ((e: KeyboardEvent) => void) | null = null
   private verifyRunSeq = 0
   private activeVerifyToken: number | null = null
   private verifyingStepKey: string | null = null
@@ -53,7 +57,13 @@ export class WorkspaceView {
   private quickSendToggle!: HTMLInputElement
   private toggleTerminalBtn!: HTMLButtonElement
   private splitContainer!: HTMLDivElement
+  private mobileTabsEl!: HTMLDivElement
+  private mobileDocTab!: HTMLButtonElement
+  private mobileTermTab!: HTMLButtonElement
+  private mobileStatusDot!: HTMLSpanElement
   private leftPane!: HTMLDivElement
+  private leftScrollEl!: HTMLDivElement
+  private readProgressFill!: HTMLDivElement
   private resizerEl!: HTMLDivElement
   private rightPane!: HTMLDivElement
   private stepperEl!: HTMLDivElement
@@ -92,6 +102,10 @@ export class WorkspaceView {
           <span class="mode-badge" id="ws-mode-badge"></span>
         </div>
         <div class="ws-toolbar-right">
+          <div class="doc-font-controls" role="group" aria-label="教程字号">
+            <button type="button" class="icon-btn" data-action="doc-font-dec" title="缩小教程正文字号">字-</button>
+            <button type="button" class="icon-btn" data-action="doc-font-inc" title="放大教程正文字号">字+</button>
+          </div>
           <label class="switch-label" title="开启后命令块显示「▶ 执行」按钮，可一键发送到终端；关闭时锻炼手敲肌肉记忆">
             <input type="checkbox" id="ws-quicksend-toggle" />
             <span>允许一键执行</span>
@@ -100,9 +114,20 @@ export class WorkspaceView {
         </div>
       </div>
 
+      <div class="mobile-pane-tabs" id="ws-mobile-tabs" role="tablist" aria-label="视图切换">
+        <button type="button" class="mobile-pane-tab active" id="ws-mobile-doc-tab" role="tab" aria-selected="true" data-mobile-pane="doc">
+          <span>📖 教程文档</span>
+        </button>
+        <button type="button" class="mobile-pane-tab" id="ws-mobile-term-tab" role="tab" aria-selected="false" data-mobile-pane="term">
+          <span class="status-dot" id="ws-mobile-dot"></span>
+          <span>&gt;_ 实战终端</span>
+        </button>
+      </div>
+
       <div class="ws-split" id="ws-split">
         <div class="ws-pane ws-left" id="ws-left-pane">
           <div class="ws-stepper" id="ws-stepper" role="tablist" aria-label="步骤目录"></div>
+          <div class="ws-read-progress-track" aria-hidden="true"><div class="ws-read-progress-fill" id="ws-read-progress"></div></div>
           <div class="ws-scroll" id="ws-left-scroll" role="tabpanel" aria-labelledby="ws-step-title">
             <div class="ws-step-header">
               <span class="ws-step-eyebrow" id="ws-step-eyebrow">步骤 1 / 1</span>
@@ -145,7 +170,13 @@ export class WorkspaceView {
     this.quickSendToggle = this.root.querySelector('#ws-quicksend-toggle') as HTMLInputElement
     this.toggleTerminalBtn = this.root.querySelector('#ws-toggle-terminal') as HTMLButtonElement
     this.splitContainer = this.root.querySelector('#ws-split') as HTMLDivElement
+    this.mobileTabsEl = this.root.querySelector('#ws-mobile-tabs') as HTMLDivElement
+    this.mobileDocTab = this.root.querySelector('#ws-mobile-doc-tab') as HTMLButtonElement
+    this.mobileTermTab = this.root.querySelector('#ws-mobile-term-tab') as HTMLButtonElement
+    this.mobileStatusDot = this.root.querySelector('#ws-mobile-dot') as HTMLSpanElement
     this.leftPane = this.root.querySelector('#ws-left-pane') as HTMLDivElement
+    this.leftScrollEl = this.root.querySelector('#ws-left-scroll') as HTMLDivElement
+    this.readProgressFill = this.root.querySelector('#ws-read-progress') as HTMLDivElement
     this.resizerEl = this.root.querySelector('#ws-resizer') as HTMLDivElement
     this.rightPane = this.root.querySelector('#ws-right-pane') as HTMLDivElement
     this.stepperEl = this.root.querySelector('#ws-stepper') as HTMLDivElement
@@ -158,6 +189,16 @@ export class WorkspaceView {
     this.statusDot = this.root.querySelector('#ws-status-dot') as HTMLSpanElement
     this.statusText = this.root.querySelector('#ws-status-text') as HTMLSpanElement
     this.progressBar = this.root.querySelector('#ws-progress') as HTMLDivElement
+
+    this.rightPane.appendChild(
+      createMobileKeybar((seq) => {
+        if (!this.vm.isReady()) {
+          showToast('虚拟机正在启动，请稍候再试', 'warn', 1500)
+          return
+        }
+        this.terminal.sendRawInput(seq)
+      }),
+    )
   }
 
   private bindEvents(): void {
@@ -174,8 +215,20 @@ export class WorkspaceView {
       void this.renderCurrentStep(false)
     })
 
+    this.leftScrollEl.addEventListener('scroll', () => {
+      this.updateReadProgress()
+    })
+
     this.root.addEventListener('click', async (e) => {
       const target = e.target as HTMLElement
+
+      // 移动端教程 / 终端 Tab 切换
+      const mobileTab = target.closest<HTMLElement>('[data-mobile-pane]')
+      if (mobileTab) {
+        const pane = mobileTab.dataset.mobilePane === 'term' ? 'term' : 'doc'
+        this.setMobilePane(pane)
+        return
+      }
 
       // 复制 / 一键执行命令
       const cmdBtn = target.closest<HTMLElement>('[data-action="copy-cmd"], [data-action="run-cmd"]')
@@ -183,7 +236,7 @@ export class WorkspaceView {
         const cmd = decodeDataAttr(cmdBtn.dataset.cmd)
         if (!cmd) return
         if (cmdBtn.dataset.action === 'copy-cmd') {
-          await copyToClipboard(cmd)
+          await copyToClipboard(cmd, cmdBtn)
         } else {
           const seq = this.loadSeq
           if (!this.terminalVisible) {
@@ -211,8 +264,11 @@ export class WorkspaceView {
             showToast('虚拟机正在启动，请稍候 1 秒后再试', 'warn')
             return
           }
+          if (window.innerWidth <= 960) {
+            this.setMobilePane('term')
+          }
           this.terminal.sendCommand(cmd)
-          showToast('命令已发送到右侧终端', 'success', 1400)
+          showToast(window.innerWidth <= 960 ? '命令已发送并切到终端' : '命令已发送到右侧终端', 'success', 1400)
         }
         return
       }
@@ -242,6 +298,9 @@ export class WorkspaceView {
         case 'toggle-terminal':
           this.setTerminalVisible(!this.terminalVisible)
           if (this.terminalVisible) {
+            if (window.innerWidth <= 960) {
+              this.setMobilePane('term')
+            }
             const seq = this.loadSeq
             const targetContext = this.currentScenario ? `scenario:${this.currentScenario.id}` : null
             const needsPrepare = targetContext !== this.vm.getActiveContextId()
@@ -262,6 +321,18 @@ export class WorkspaceView {
         case 'mark-step-done':
           this.handleManualComplete()
           break
+        case 'doc-font-dec': {
+          const next = Math.max(13, this.docFontSize - 1)
+          this.applyDocFontSize(next)
+          this.storage.updatePreferences({ docFontSize: next })
+          break
+        }
+        case 'doc-font-inc': {
+          const next = Math.min(20, this.docFontSize + 1)
+          this.applyDocFontSize(next)
+          this.storage.updatePreferences({ docFontSize: next })
+          break
+        }
         case 'font-dec': {
           const next = Math.max(12, this.terminal.getFontSize() - 1)
           this.terminal.setFontSize(next)
@@ -366,12 +437,49 @@ export class WorkspaceView {
     this.leftPane.style.flexBasis = pct
   }
 
+  private applyDocFontSize(size: number): void {
+    const clamped = Math.max(13, Math.min(20, Math.round(size)))
+    this.docFontSize = clamped
+    this.markdownEl.style.setProperty('--doc-font-size', `${clamped}px`)
+  }
+
+  private setMobilePane(pane: 'doc' | 'term'): void {
+    this.mobilePane = pane
+    const showTerm = pane === 'term' && this.terminalVisible
+    this.splitContainer.classList.toggle('mobile-show-term', showTerm)
+    this.root.classList.toggle('mobile-term-active', showTerm)
+    this.mobileDocTab.classList.toggle('active', !showTerm)
+    this.mobileDocTab.setAttribute('aria-selected', String(!showTerm))
+    this.mobileTermTab.classList.toggle('active', showTerm)
+    this.mobileTermTab.setAttribute('aria-selected', String(showTerm))
+    if (showTerm) {
+      window.requestAnimationFrame(() => this.terminal.fit())
+    }
+  }
+
+  private updateReadProgress(): void {
+    const maxScroll = this.leftScrollEl.scrollHeight - this.leftScrollEl.clientHeight
+    if (maxScroll <= 16) {
+      this.readProgressFill.style.width = '0%'
+      return
+    }
+    const pct = Math.max(0, Math.min(100, Math.round((this.leftScrollEl.scrollTop / maxScroll) * 100)))
+    this.readProgressFill.style.width = `${pct}%`
+  }
+
   private setTerminalVisible(visible: boolean): void {
     this.terminalVisible = visible
     this.splitContainer.classList.toggle('reading-focus', !visible)
+    this.root.classList.toggle('reading-focus', !visible)
     this.rightPane.classList.toggle('hidden', !visible)
     this.resizerEl.classList.toggle('hidden', !visible)
+    this.mobileTabsEl.classList.toggle('hidden', !visible)
     this.toggleTerminalBtn.textContent = visible ? '隐藏终端' : '打开终端实验'
+    if (!visible) {
+      this.setMobilePane('doc')
+    } else {
+      this.setMobilePane(this.mobilePane)
+    }
     if (this.pauseTimer !== undefined) {
       window.clearTimeout(this.pauseTimer)
       this.pauseTimer = undefined
@@ -391,7 +499,9 @@ export class WorkspaceView {
 
   private renderVmStatus(ev: VmStatusEvent): void {
     this.statusText.textContent = ev.message
-    this.statusDot.className = `status-dot status-${ev.kind}`
+    const dotClass = `status-dot status-${ev.kind}`
+    this.statusDot.className = dotClass
+    this.mobileStatusDot.className = dotClass
     if (ev.kind === 'loading' || ev.kind === 'booting' || ev.kind === 'resetting') {
       this.progressBar.style.opacity = '1'
       this.progressBar.style.width = `${ev.progress ?? 40}%`
@@ -418,6 +528,32 @@ export class WorkspaceView {
     const prefs = this.storage.getPreferences()
     this.quickSendToggle.checked = prefs.allowQuickSend
     this.applySplitRatio(prefs.splitRatio)
+    this.applyDocFontSize(prefs.docFontSize)
+    this.mobilePane = 'doc'
+    this.setMobilePane('doc')
+
+    if (this.onWindowKeyDown) {
+      window.removeEventListener('keydown', this.onWindowKeyDown)
+    }
+    this.onWindowKeyDown = (e: KeyboardEvent) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+      const active = document.activeElement
+      if (
+        active instanceof HTMLInputElement ||
+        active instanceof HTMLTextAreaElement ||
+        active?.closest('.xterm')
+      ) {
+        return
+      }
+      if (e.key === 'ArrowLeft' && this.currentStepIndex > 0) {
+        e.preventDefault()
+        void this.goToStep(this.currentStepIndex - 1)
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault()
+        void this.handleNextAction()
+      }
+    }
+    window.addEventListener('keydown', this.onWindowKeyDown)
 
     this.unsubscribeVm?.()
     this.unsubscribeVm = this.vm.subscribeStatus((ev) => this.renderVmStatus(ev))
@@ -462,12 +598,16 @@ export class WorkspaceView {
       const maxStep = Math.max(0, scenario.steps.length - 1)
       this.currentStepIndex = Math.min(Math.max(0, initialStepIndex ?? 0), maxStep)
 
-      this.titleEl.textContent = this.currentSummary.title || scenario.title
+      const rawTitle = this.currentSummary.title || scenario.title
+      const { mainTitle } = splitScenarioTitle(rawTitle)
+      this.titleEl.textContent = mainTitle
+      this.titleEl.title = rawTitle
       const mode = this.currentSummary.mode
       const modeInfo = MODE_META[mode]
       this.modeBadgeEl.className = `mode-badge mode-${mode}`
       this.modeBadgeEl.textContent = modeInfo.label
       this.modeBadgeEl.title = modeInfo.description
+      this.quickSendToggle.closest('.switch-label')?.classList.toggle('hidden', mode === 'reading')
 
       // 阅读课默认进入专注阅读模式，不强占右侧半屏；实操课默认打开双栏终端
       const shouldShowTerminal = mode !== 'reading'
@@ -494,6 +634,10 @@ export class WorkspaceView {
   unmount(): void {
     this.mounted = false
     this.cancelSplitDrag?.()
+    if (this.onWindowKeyDown) {
+      window.removeEventListener('keydown', this.onWindowKeyDown)
+      this.onWindowKeyDown = null
+    }
     if (this.pauseTimer !== undefined) {
       window.clearTimeout(this.pauseTimer)
       this.pauseTimer = undefined
@@ -618,7 +762,7 @@ export class WorkspaceView {
       const ok = await this.vm.reset()
       if (!this.mounted || seq !== this.loadSeq) return
       if (!ok) {
-        showToast('环境重置失败，请再次点击「↺ 重置」或使用 ?fresh=1 冷启动', 'error')
+        showToast('环境重置失败，请再次点击「↺ 重置」重试或刷新页面', 'error')
         return
       }
       this.bridge.tracker.clear()
@@ -646,7 +790,7 @@ export class WorkspaceView {
       if (!this.mounted || seq !== this.loadSeq) return
       const msg = err instanceof Error ? err.message : String(err)
       this.terminal.writeln(`\r\n\x1b[31m[重置失败] ${msg}\x1b[0m`)
-      showToast('虚拟机重置失败，可再次点击「↺ 重置」或使用 ?fresh=1 冷启动', 'error', 2800)
+      showToast('虚拟机重置失败，请再次点击「↺ 重置」重试或刷新页面', 'error', 2800)
     } finally {
       if (this.activeResetToken === myToken) {
         this.activeResetToken = null
@@ -719,9 +863,9 @@ export class WorkspaceView {
     this.updateFooterButtons()
 
     if (scrollTop) {
-      const scrollEl = this.root.querySelector('#ws-left-scroll')
-      if (scrollEl) scrollEl.scrollTop = 0
+      this.leftScrollEl.scrollTop = 0
     }
+    this.updateReadProgress()
   }
 
   private renderStepper(): void {
@@ -774,6 +918,14 @@ export class WorkspaceView {
       this.activeVerifyToken !== null &&
       this.verifyingStepKey === this.getStepKey(scenario.id, this.currentStepIndex)
 
+    const isLast = this.currentStepIndex >= scenario.steps.length - 1
+    const nextScenario = isLast ? this.findNextScenario() : undefined
+    const nextCtaLabel = !isLast
+      ? '进入下一步 →'
+      : nextScenario
+        ? `前往下一关：${splitScenarioTitle(nextScenario.title).mainTitle} →`
+        : '完成本模块 ✓'
+
     if (summary.mode === 'reading' || !check) {
       this.verifyCardEl.innerHTML = `
         <div class="verify-card-inner ${stepDone ? 'verified' : ''}">
@@ -786,9 +938,12 @@ export class WorkspaceView {
             }</p>
           </div>
           <div class="verify-actions">
-            <button type="button" class="${stepDone ? 'btn-secondary' : 'btn-primary'}" data-action="mark-step-done">
-              ${stepDone ? '✓ 已完成' : '标记本步已完成'}
-            </button>
+            ${
+              stepDone
+                ? `<button type="button" class="btn-primary" data-action="next-step">${escapeHtml(nextCtaLabel)}</button>
+                   <button type="button" class="btn-secondary" data-action="mark-step-done">✓ 已完成</button>`
+                : `<button type="button" class="btn-primary" data-action="mark-step-done">标记本步已完成</button>`
+            }
           </div>
         </div>
       `
@@ -810,7 +965,12 @@ export class WorkspaceView {
           <p class="verify-desc">${escapeHtml(check.description)}</p>
         </div>
         <div class="verify-actions">
-          <button type="button" class="btn-primary" data-action="verify-step" ${isCurrentStepVerifying ? 'disabled' : ''}>
+          ${
+            stepDone
+              ? `<button type="button" class="btn-primary" data-action="next-step">${escapeHtml(nextCtaLabel)}</button>`
+              : ''
+          }
+          <button type="button" class="${stepDone ? 'btn-secondary' : 'btn-primary'}" data-action="verify-step" ${isCurrentStepVerifying ? 'disabled' : ''}>
             ${isCurrentStepVerifying ? '正在检测 VM 状态…' : stepDone ? '重新验证' : '验证本步'}
           </button>
           ${
@@ -917,9 +1077,13 @@ export class WorkspaceView {
 
     if (!isLast) {
       this.nextBtn.textContent = '下一步 →'
+      this.nextBtn.title = '进入下一步 (Alt + →)'
     } else {
       const nextScenario = this.findNextScenario()
-      this.nextBtn.textContent = nextScenario ? `下一关：${nextScenario.title} →` : '完成并返回目录 ✓'
+      this.nextBtn.textContent = nextScenario
+        ? `下一关：${splitScenarioTitle(nextScenario.title).mainTitle} →`
+        : '完成并返回目录 ✓'
+      this.nextBtn.title = nextScenario ? nextScenario.title : '完成并返回课程目录'
     }
   }
 

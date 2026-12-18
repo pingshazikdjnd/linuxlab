@@ -1,7 +1,7 @@
 import './styles/app.css'
 import { courseRepository } from './core/course/repository'
 import { HashRouter, type AppRoute } from './core/router'
-import { appStorage } from './core/storage'
+import { appStorage, type ThemeMode } from './core/storage'
 import { TerminalController } from './core/terminal/terminalController'
 import { VmBridge } from './core/vm/vmBridge'
 import { vmEngine } from './core/vm/vmEngine'
@@ -16,7 +16,31 @@ interface MountableView {
   unmount(): void
 }
 
+function applyDocumentTheme(theme: ThemeMode, suppressTransition = false): void {
+  const root = document.documentElement
+  if (suppressTransition && root.dataset.theme && root.dataset.theme !== theme) {
+    root.classList.add('theme-switching')
+    root.dataset.theme = theme
+    // 强制一次同步样式结算，再于下一帧恢复常规 hover 过渡
+    void root.offsetWidth
+    window.requestAnimationFrame(() => {
+      root.classList.remove('theme-switching')
+    })
+  } else {
+    root.dataset.theme = theme
+  }
+  const meta = document.querySelector('meta[name="theme-color"]')
+  if (meta) {
+    meta.setAttribute('content', theme === 'light' ? '#f4f7fb' : '#0b0f17')
+  }
+}
+
 function bootstrap(): void {
+  applyDocumentTheme(appStorage.getPreferences().theme, false)
+  appStorage.subscribe((state) => {
+    applyDocumentTheme(state.preferences.theme, true)
+  })
+
   const navbarRoot = document.getElementById('navbar-root')
   const viewRoot = document.getElementById('view-root')
   if (!navbarRoot || !viewRoot) {

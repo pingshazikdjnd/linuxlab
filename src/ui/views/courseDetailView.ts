@@ -7,7 +7,7 @@ import {
 } from '../../core/course/types'
 import type { HashRouter } from '../../core/router'
 import type { AppStorage } from '../../core/storage'
-import { escapeHtml } from '../../utils/html'
+import { escapeHtml, splitScenarioTitle } from '../../utils/html'
 
 type DetailFilter = 'all' | 'todo' | 'interactive' | ScenarioMode
 
@@ -161,14 +161,14 @@ export class CourseDetailView {
             </div>
             ${
               nextTodo
-                ? `<button type="button" class="btn-primary full-width" data-scenario-id="${escapeHtml(nextTodo.id)}">
+                ? `<button type="button" class="btn-primary full-width" data-scenario-id="${escapeHtml(nextTodo.id)}" title="${escapeHtml(nextTodo.title)}">
                     ▶ ${
                       completedCount === totalCount
                         ? '本模块已通关 · 重新复习'
                         : completedCount > 0
                           ? '继续下一未完成关'
                           : '从首关开始实战'
-                    }：${escapeHtml(nextTodo.title)}
+                    }：${escapeHtml(splitScenarioTitle(nextTodo.title).mainTitle)}
                   </button>`
                 : ''
             }
@@ -196,6 +196,11 @@ export class CourseDetailView {
                     const done = completedSet.has(scenario.id)
                     const doneSteps = this.storage.getCompletedSteps(scenario.id).length
                     const modeInfo = MODE_META[scenario.mode]
+                    const { mainTitle, cmdHint } = splitScenarioTitle(scenario.title)
+                    const fallbackTags =
+                      !cmdHint && scenario.tags && scenario.tags.length > 0
+                        ? scenario.tags.slice(0, 3)
+                        : []
                     return `
                       <article class="scenario-row ${done ? 'is-done' : ''}" role="button" tabindex="0" data-scenario-id="${escapeHtml(scenario.id)}">
                         <div class="scenario-index ${done ? 'done' : ''}">${done ? '✓' : order}</div>
@@ -213,7 +218,11 @@ export class CourseDetailView {
                                 : ''
                             }
                           </div>
-                          <h3>${escapeHtml(scenario.title)}</h3>
+                          <div class="scenario-title-row">
+                            <h3>${escapeHtml(mainTitle)}</h3>
+                            ${cmdHint ? `<code class="cmd-hint-chip">${escapeHtml(cmdHint)}</code>` : ''}
+                            ${fallbackTags.map((t) => `<span class="topic-tag-chip">${escapeHtml(t)}</span>`).join('')}
+                          </div>
                           <p>${escapeHtml(scenario.description)}</p>
                         </div>
                         <span class="row-cta">${done ? '复习 →' : scenario.mode === 'reading' ? '阅读 →' : '开始实战 →'}</span>

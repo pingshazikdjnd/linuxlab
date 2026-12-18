@@ -28,9 +28,32 @@ export function showToast(message: string, tone: ToastTone = 'info', durationMs 
   }, durationMs)
 }
 
-export async function copyToClipboard(text: string): Promise<boolean> {
+const copiedButtonTimers = new WeakMap<HTMLElement, { timer: number; originalText: string }>()
+
+export function flashCopiedButton(buttonEl: HTMLElement | null | undefined, label = '✓ 已复制'): void {
+  if (!buttonEl) return
+  const existing = copiedButtonTimers.get(buttonEl)
+  const originalText = existing ? existing.originalText : (buttonEl.textContent ?? '复制')
+  if (existing) {
+    window.clearTimeout(existing.timer)
+  }
+  buttonEl.textContent = label
+  buttonEl.classList.add('is-copied')
+  const timer = window.setTimeout(() => {
+    buttonEl.textContent = originalText
+    buttonEl.classList.remove('is-copied')
+    copiedButtonTimers.delete(buttonEl)
+  }, 1400)
+  copiedButtonTimers.set(buttonEl, { timer, originalText })
+}
+
+export async function copyToClipboard(
+  text: string,
+  buttonEl?: HTMLElement | null,
+): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text)
+    flashCopiedButton(buttonEl)
     showToast('已复制到剪贴板', 'success', 1600)
     return true
   } catch {
@@ -43,7 +66,10 @@ export async function copyToClipboard(text: string): Promise<boolean> {
       textarea.select()
       const ok = document.execCommand('copy')
       textarea.remove()
-      if (ok) showToast('已复制到剪贴板', 'success', 1600)
+      if (ok) {
+        flashCopiedButton(buttonEl)
+        showToast('已复制到剪贴板', 'success', 1600)
+      }
       return ok
     } catch {
       showToast('复制失败，请手动选中复制', 'warn')

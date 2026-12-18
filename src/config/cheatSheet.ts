@@ -2,7 +2,7 @@ export type CompatibilityStatus = 'supported' | 'adapted' | 'missing'
 
 export interface CheatSheetItem {
   command: string
-  category: '文件目录' | '文本处理' | '权限用户' | '系统进程' | '网络归档' | 'Shell 与工具'
+  category: '文件目录' | '文本处理' | '权限用户' | '系统进程' | '网络归档' | 'Shell 与工具' | '退出码与排错'
   summary: string
   gnuExample: string
   busyboxExample?: string
@@ -228,6 +228,48 @@ export const CHEAT_SHEET_ITEMS: readonly CheatSheetItem[] = [
     summary: '版本控制与 Kubernetes 集群管理',
     gnuExample: 'git status / kubectl get pods',
     status: 'missing',
-    note: '当前 5.4MB 精简镜像未包含 git 与 K8s 集群，相关课程以深度阅读与命令对照形式呈现。',
+    note: '当前精简离线镜像未内置 git 与 K8s 集群，相关课程以深度精读与生产命令对照形式呈现。',
+  },
+
+  // 退出码与排错
+  {
+    command: '退出码 0 / 1 / 2',
+    category: '退出码与排错',
+    summary: '查看上条命令退出状态（echo $?）：0 成功、1 通用失败、2 语法或参数误用',
+    gnuExample: 'grep -q "ERROR" app.log; echo $?',
+    status: 'supported',
+    note: 'grep 命中返回 0、未命中返回 1、文件不存在等错误返回 2，写脚本条件判断时非常关键。',
+  },
+  {
+    command: '退出码 126 / 127',
+    category: '退出码与排错',
+    summary: '126 文件存在但无执行权限（或无法执行），127 命令在 PATH 中找不到',
+    gnuExample: './deploy.sh  # 126 -> chmod +x deploy.sh；127 -> 检查 PATH 或拼写',
+    status: 'supported',
+    note: '遇到 ./script.sh 报 127 却文件存在，常见隐蔽原因是脚本首行 shebang 含 Windows 回车符 \\r (^M)。',
+  },
+  {
+    command: '退出码 130 / 137 / 143',
+    category: '退出码与排错',
+    summary: '被信号终止（128 + 信号号）：130 Ctrl+C(SIGINT)、137 强杀/OOM(SIGKILL)、143 优雅停机(SIGTERM)',
+    gnuExample: 'kill -15 <PID>  # 143 优雅退出；OOMKilled 容器常返回 137 (128+9)',
+    status: 'supported',
+    note: 'K8s Pod 或线上进程看到 Exit Code 137，优先检查 dmesg OOM 日志与容器内存 limits。',
+  },
+  {
+    command: '> / >> / 2>&1 / /dev/null',
+    category: '退出码与排错',
+    summary: '标准输出覆写、追加、合并标准错误流与静默丢弃报错',
+    gnuExample: 'find / -name "*.conf" 2>/dev/null && cmd > run.log 2>&1',
+    status: 'supported',
+    note: '注意顺序：必须先写 > run.log 再写 2>&1；写成 2>&1 > run.log 会让 stderr 仍打到屏幕。',
+  },
+  {
+    command: 'sed -i 软链接与原位修改陷阱',
+    category: '退出码与排错',
+    summary: '原位修改前先备份，避免直接覆写破坏软链接指向或半途中断丢失配置',
+    gnuExample: 'cp app.conf app.conf.bak && sed -i "s/dev/prod/g" app.conf',
+    status: 'supported',
+    note: 'sed -i 本质是写临时文件再 rename 替换，会改变 inode 并把软链接覆盖成普通文件（GNU 可加 --follow-symlinks）。',
   },
 ]

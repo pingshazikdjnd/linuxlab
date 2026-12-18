@@ -206,6 +206,15 @@ export class TerminalController {
   }
 
   /**
+   * 移动端快捷键栏输入：发送 Esc / Tab / Ctrl+C / 方向键与常用符号到串口
+   */
+  sendRawInput(seq: string): void {
+    if (!seq || !this.vm.isReady() || this.vm.isBusy()) return
+    this.bridge.tracker.feed(seq)
+    this.vm.sendText(seq)
+  }
+
+  /**
    * 演示模式或沙盒预设：通过 VM 串行队列分片发送，防止多条长命令或校验并发交错写入串口
    */
   sendCommand(command: string): void {

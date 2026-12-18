@@ -22,3 +22,18 @@ export function decodeDataAttr(value: string | null | undefined): string {
     return value
   }
 }
+
+export function splitScenarioTitle(rawTitle: string): {
+  mainTitle: string
+  cmdHint: string | null
+} {
+  const trimmed = rawTitle.trim()
+  const match = trimmed.match(/^(.*?)\s*\(([A-Za-z0-9_./\s,-]+)\)\s*$/)
+  if (!match || !match[1].trim()) {
+    return { mainTitle: trimmed, cmdHint: null }
+  }
+  return {
+    mainTitle: match[1].trim(),
+    cmdHint: match[2].trim(),
+  }
+}

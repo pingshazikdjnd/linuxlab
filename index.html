@@ -4,7 +4,19 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0b0f17" />
     <title>LinuxLab · Linux 命令行实战工作台</title>
+    <script>
+      try {
+        var raw = localStorage.getItem('linuxlab:state:v2')
+        if (raw) {
+          var parsed = JSON.parse(raw)
+          if (parsed && parsed.preferences && parsed.preferences.theme === 'light') {
+            document.documentElement.dataset.theme = 'light'
+          }
+        }
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="app">

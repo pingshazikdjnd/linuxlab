@@ -26,7 +26,7 @@ export const VM_PROFILES: Record<string, VmProfile> = {
   'buildroot-busybox-v1': {
     id: 'buildroot-busybox-v1',
     name: 'Buildroot + BusyBox（极速轻量镜像）',
-    description: 'Linux 2.6.34 + BusyBox 1.21.1 + ash，5.4MB 镜像，快照恢复 < 1 秒',
+    description: 'Linux 2.6.34 + BusyBox 1.21.1 + ash，精简内核镜像，快照秒级恢复',
     memoryMB: 32,
     vgaMemoryMB: 2,
     wasmPath: 'v86/v86.wasm',

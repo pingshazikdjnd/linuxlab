@@ -657,7 +657,7 @@ export class VmEngine {
             // ignore
           }
         }
-        this.emitStatus({ kind: 'error', message: '环境重置失败，可重试或使用 ?fresh=1 冷启动' })
+        this.emitStatus({ kind: 'error', message: '环境重置失败，请再次点击「↺ 重置」重试或刷新页面' })
         return false
       }
     })
