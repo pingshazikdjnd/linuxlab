@@ -108,7 +108,7 @@ git add config/timeout.yaml
 git commit --no-edit
 ```
 
-> 💡 **单边快速取舍**：处理锁文件或明确以单方为准的配置文件时，可用 `git checkout --ours <file>`（保留当前分支）或 `git checkout --theirs <file>`（采用合入分支），再 `git add`。注意在 **`rebase`** 过程中，`--ours` 指向目标基线、`--theirs` 指向你正在重放的提交，含义与 `merge` **恰好相反**！
+> 💡 **单边快速取舍**：处理锁文件或明确以单方为准的配置文件时，现代 Git 推荐用 `git restore --ours <file>`（保留当前分支）或 `git restore --theirs <file>`（采用合入分支，老版本等价于 `git checkout --ours/--theirs <file>`），再 `git add`。注意在 **`rebase`** 过程中，`--ours` 指向目标基线、`--theirs` 指向你正在重放的提交，含义与 `merge` **恰好相反**！
 
 ## 工程选型：什么时候用 `merge`，什么时候用 `rebase`？
 
@@ -123,6 +123,19 @@ git commit --no-edit
   在 feat/cache 上执行 git rebase main 后（生成全新哈希 C3'、C4'）:
     C1 ◀── C2 ◀── C5 (main) ◀── C3' ◀── C4' (feat/cache)
 ~~~
+
+```bash
+# 在个人特性分支同步最新 main，遇到冲突时的完整排解闭环：
+git switch feat/cache
+git rebase main
+
+# 若中途某条提交冲突，修改文件并暂存后，用 --continue 继续重放下一条（不要手动 git commit！）：
+git add config/timeout.yaml
+git rebase --continue
+
+# 若冲突太乱想彻底撤销本次变基、原样退回 rebase 前：
+git rebase --abort
+```
 
 | 维度 | `git merge` | `git rebase` |
 | :--- | :--- | :--- |

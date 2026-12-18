@@ -8,12 +8,12 @@
         "title": "命令历史底层机制：ash 实操与 Bash 审计深度解析",
         "text": "step1.md",
         "check": {
-          "description": "使用 awk、tail 与 grep 查阅并按关键字检索 ~/.ash_history 中的运维历史记录",
+          "description": "使用 grep -n '^'、tail 与 grep 查阅并按关键字检索 ~/.ash_history 中的运维历史记录",
           "commandPatterns": [
             "\\.ash_history",
             "(?:^|[;&|\\s])grep\\s+"
           ],
-          "hint": "验证需检测到针对 ~/.ash_history 的查看与 grep 检索记录：请在右侧终端执行 awk '{printf \"%4d  %s\\n\", NR, $0}' ~/.ash_history 与 grep -n \"chmod\" ~/.ash_history 后再点击验证。"
+          "hint": "验证需检测到针对 ~/.ash_history 的查看与 grep 检索记录：请在右侧终端执行 grep -n '^' ~/.ash_history 与 grep -n \"chmod\" ~/.ash_history 后再点击验证。"
         }
       }
     ]

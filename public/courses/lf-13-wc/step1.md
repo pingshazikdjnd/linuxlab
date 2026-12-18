@@ -8,55 +8,109 @@
 
 ## 实操一：完整计量与消除文件名输出
 
-默认执行 `wc` 会按固定顺序输出 **`行数`、`词数`、`字节数`、`文件名`**。当需要在脚本中把纯数字赋给变量时，应使用输入重定向 `<` 让 `wc` 从标准输入读取，从而省去剥离文件名的麻烦：
+默认执行 `wc` 会按固定顺序输出 **`行数`、`词数`、`字节数`、`文件名`**：
 
 ```bash
 wc /root/wc_lab/app.log
 ```{{exec}}
 
+**预期输出**：
+
+~~~text
+       15        82       697 /root/wc_lab/app.log
+~~~
+
+**观察要点**：依次打印 `15` 行、`82` 词、`697` 字节与文件路径。
+
+只统计行数时，对比“传文件名参数”与“用输入重定向 `<` 从标准输入读取”两种写法的输出差异：
+
 ```bash
 wc -l /root/wc_lab/app.log
 ```{{exec}}
+
+**预期输出**：
+
+~~~text
+15 /root/wc_lab/app.log
+~~~
 
 ```bash
 wc -l < /root/wc_lab/app.log
 ```{{exec}}
 
-**预期输出与观察要点**：
-- `wc /root/wc_lab/app.log` 依次打印 `15`（行）、词数、字节数与路径；
-- 对比后两条命令：`wc -l /root/wc_lab/app.log` 输出 `15 /root/wc_lab/app.log`，而 `wc -l < /root/wc_lab/app.log` 只输出纯净的数字 `15`（非常适合脚本 `count=$(wc -l < app.log)`）。
+**预期输出**：
+
+~~~text
+15
+~~~
+
+**观察要点**：
+- 传入文件名参数时，输出会附带路径 `15 /root/wc_lab/app.log`；
+- 改用 `<` 输入重定向后，`wc` 只输出纯净数字 `15`，非常适合脚本里直接取值 `count=$(wc -l < app.log)`。
 
 ## 实操二：验证“缺尾换行”陷阱与 UTF-8 字节计数
 
-环境已预置 `/root/wc_lab/no_newline.txt`（包含 `line1\nline2\nline3`，末尾刻意无 `\n`）和 `/root/wc_lab/utf8_sample.txt`（内容为 `Linux运维\n`）：
+环境已预置 `/root/wc_lab/no_newline.txt`（包含 `line1\nline2\nline3`，末尾刻意无 `\n`）和 `/root/wc_lab/utf8_sample.txt`（内容为 `Linux运维\n`）。先验证缺尾换行对 `wc -l` 的影响：
 
 ```bash
 cat /root/wc_lab/no_newline.txt; echo ""; echo "--- wc -l ---"; wc -l /root/wc_lab/no_newline.txt
 ```{{exec}}
 
+**预期输出**：
+
+~~~text
+line1
+line2
+line3
+--- wc -l ---
+2 /root/wc_lab/no_newline.txt
+~~~
+
+**观察要点**：肉眼清晰可见 3 行，但 `wc -l` 只返回 **`2`**，因为全文件仅存在 2 个 `0x0A` 换行符。
+
+再检查 UTF-8 中英文混排文件的字节数：
+
 ```bash
 wc -c /root/wc_lab/utf8_sample.txt
 ```{{exec}}
 
-**预期输出与观察要点**：
-- `no_newline.txt` 肉眼看是 3 行，但 `wc -l` 返回 **`2`**，因为它只扫描到两个 `0x0A` 换行符；
-- `utf8_sample.txt` 返回 **`12`** 字节：`Linux`（5 字节）+ `运维`（2 个 UTF-8 汉字 × 3 字节 = 6 字节）+ 结尾 `\n`（1 字节）。
+**预期输出**：
+
+~~~text
+12 /root/wc_lab/utf8_sample.txt
+~~~
+
+**观察要点**：返回 **`12`** 字节——`Linux`（5 字节）+ `运维`（2 个 UTF-8 汉字 × 3 字节 = 6 字节）+ 结尾 `\n`（1 字节）。
 
 ## 实操三：管道统计日志告警与系统账号规模
 
-结合管道实时统计 `/root/wc_lab/app.log` 中 `ERROR` 日志条数并落盘到 `/root/wc_lab/error_count.txt`，顺手统计 `/etc/passwd` 中的系统账户总数：
+结合管道实时统计 `/root/wc_lab/app.log` 中 `ERROR` 日志条数并落盘到 `/root/wc_lab/error_count.txt`：
 
 ```bash
 grep 'ERROR' /root/wc_lab/app.log | wc -l > /root/wc_lab/error_count.txt && cat /root/wc_lab/error_count.txt
 ```{{exec}}
 
+**预期输出**：
+
+~~~text
+4
+~~~
+
+顺手统计 `/etc/passwd` 中的系统账户总数：
+
 ```bash
 wc -l /etc/passwd
 ```{{exec}}
 
-**预期输出与观察要点**：
-- `/root/wc_lab/error_count.txt` 的内容应为 `4`；
-- `wc -l /etc/passwd` 会打印当前精简系统注册的账户条目总数。
+**预期输出**：
+
+~~~text
+16 /etc/passwd
+~~~
+
+**观察要点**：
+- `/root/wc_lab/error_count.txt` 精准记录了 4 条 `ERROR` 告警；
+- 当前精简系统默认注册了 `16` 个账户条目（每行对应 1 个系统或普通账号）。
 
 > 💡 **GNU/Linux 生产环境对照**：GNU `wc` 额外支持 `-m`（按 UTF-8 字符数统计，对 `Linux运维\n` 返回 `8` 而非 `12`）与 `--files0-from=F`（配合 `find -print0` 批量统计）；此外，单纯统计关键词匹配行数时，直接用 `grep -c 'ERROR' app.log` 比 `grep ... | wc -l` 更高效（少派生一个进程和一次管道拷贝）。
 

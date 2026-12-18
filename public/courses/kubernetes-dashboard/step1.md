@@ -1,6 +1,46 @@
 ## 清单安全审计：加固设计与实验红线
 
-拿到教学版 `dashboard.yaml` 切勿闭眼 `kubectl apply` 上生产，必须先审计**权限范围、容器安全上下文与启动参数**。
+拿到一套外部或教学版 Dashboard 部署清单时，切勿闭眼 `kubectl apply` 上生产，必须先审计**权限范围、容器安全上下文与启动参数**。
+
+<details>
+<summary>📄 展开参考清单核心骨架（Namespace / Service / Deployment 结构速览）</summary>
+
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: kubernetes-dashboard
+  namespace: kubernetes-dashboard
+spec:
+  type: ClusterIP          # 严禁公网直接用 NodePort
+  ports:
+    - name: https          # 生产标准：443 -> 容器 8443（教学免证书版常临时改为 9090）
+      port: 443
+      targetPort: 8443
+  selector:
+    k8s-app: kubernetes-dashboard
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kubernetes-dashboard
+  namespace: kubernetes-dashboard
+spec:
+  replicas: 1
+  template:
+    spec:
+      serviceAccountName: kubernetes-dashboard
+      containers:
+        - name: kubernetes-dashboard
+          image: kubernetesui/dashboard:v2.7.0
+          args:
+            - --auto-generate-certificates
+            - --namespace=kubernetes-dashboard
+          ports:
+            - containerPort: 8443
+```
+
+</details>
 
 ### 1. 值得复用的纵深防御基线
 
@@ -45,9 +85,11 @@ args:
 
 ## 部署清单与签发短期最小权限令牌
 
+清理掉实验妥协参数、保留 HTTPS `443 -> 8443` 后，应用生产清单并等待全部 Pod 就绪：
+
 ```bash
-# 1. 应用清单并等待全部 Pod 就绪
-kubectl apply -f dashboard.yaml
+# 1. 应用加固后的官方清单并等待全部 Pod 就绪
+kubectl apply -f dashboard-prod.yaml
 kubectl -n kubernetes-dashboard wait --for=condition=ready pod --all --timeout=120s
 kubectl -n kubernetes-dashboard get pod,svc
 ```
@@ -56,8 +98,10 @@ kubectl -n kubernetes-dashboard get pod,svc
 NAME                                         READY   STATUS    AGE
 pod/dashboard-metrics-scraper-5c66b9-t9x2k   1/1     Running   42s
 pod/kubernetes-dashboard-78f87ddfc-4p8vm     1/1     Running   42s
-service/kubernetes-dashboard        ClusterIP   10.96.45.118   9090/TCP
+service/kubernetes-dashboard        ClusterIP   10.96.45.118   443/TCP
 ~~~
+
+> 💡 **端口对照说明**：上面的 `443/TCP` 对应**加固后的生产 HTTPS 清单**（Service 端口 `443` 转发到容器 `8443`），因此下方 `port-forward` 映射为 `8443:443`；若你用的是未删实验参数的本地免证书教学清单，Service 暴露的会是明文 `9090/TCP`（此时本地转发为 `9090:9090`，绝不可用于生产）。
 
 K8s 1.24+ 已取消为 ServiceAccount 自动签发永不过期 Secret，应使用 `TokenRequest` 签发**短期 JWT**，默认授予内置只读角色 `view`：
 

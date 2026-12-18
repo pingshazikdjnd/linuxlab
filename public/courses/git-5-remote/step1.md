@@ -36,6 +36,18 @@ Git 没有唯一的“中央服务器”概念：你本机的 `.git/` 就是完�
     merge = refs/heads/main
 ```
 
+## 从零拉下远端项目：`git clone` 底层做了什么？
+
+日常加入一个新项目，绝大多数时候不是自己 `git init` 再手动加远端，而是直接执行 `git clone`。一条 `git clone` 在底层帮你连续完成了四件事：`git init` 建仓 → `git remote add origin <url>` 注册默认远端别名 → `git fetch origin` 拉回全部对象与 `refs/remotes/origin/*` 书签 → 检出默认分支并绑定上游跟踪关系（Upstream）：
+
+```bash
+# 1. 标准克隆（默认创建同名目录，自动绑定 origin 与主分支跟踪关系）
+git clone git@github.com:org/payment-service.git
+
+# 2. CI/CD 构建加速：浅克隆仅拉取最近 1 条提交，避免下载数百 MB 历史对象
+git clone --depth 1 --single-branch -b main git@github.com:org/payment-service.git
+```
+
 ## 管理、审计与清理远程仓库配置
 
 日常绑定多远端、切换协议地址、以及清理已失效跟踪指针的标准命令：

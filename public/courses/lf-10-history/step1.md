@@ -4,21 +4,21 @@
 
 当前虚拟机的默认 Shell 是轻量级 BusyBox `ash`，它没有内置 GNU Bash 的 `history` 命令与 `!` 事件展开语法，而是直接将历史命令写入家目录的纯文本文件 `~/.ash_history`（终端里按 `↑` / `↓` 方向键依然可以回翻历史）。
 
-本关已在 `/root/.ash_history` 中预置了一组典型运维操作记录。先用 `awk` 带行号完整回放这份历史清单：
+本关已在 `/root/.ash_history` 中预置了一组典型运维操作记录。先复用前面学过的 `grep -n '^'`（匹配每行开头并标出行号，解决 BusyBox `cat` 不支持 `-n` 的差异）完整回放这份历史清单：
 
 ```bash
-awk '{printf "%4d  %s\n", NR, $0}' ~/.ash_history
+grep -n '^' ~/.ash_history
 ```{{exec}}
 
 **预期输出与观察要点**（末尾还会实时追加你在本次会话中刚刚敲入的命令）：
 
 ~~~text
-   1  pwd
-   2  ls -la /etc
-   3  mkdir -p /root/deploy/logs
-   4  chmod 755 /root/deploy
-   5  grep -rn "ERROR" /var/log
-   6  tar -C /etc -cf - hosts | gzip > /tmp/hosts.tar.gz
+1:pwd
+2:ls -la /etc
+3:mkdir -p /root/deploy/logs
+4:chmod 755 /root/deploy
+5:grep -rn "ERROR" /var/log
+6:tar -C /etc -cf - hosts | gzip > /tmp/hosts.tar.gz
 ~~~
 
 再练习截取最近 5 条记录，并结合 `grep -n` 按关键字精准揪出曾经改过权限的那条历史命令：
@@ -35,7 +35,7 @@ mkdir -p /root/deploy/logs
 chmod 755 /root/deploy
 grep -rn "ERROR" /var/log
 tar -C /etc -cf - hosts | gzip > /tmp/hosts.tar.gz
-awk '{printf "%4d  %s\n", NR, $0}' ~/.ash_history
+grep -n '^' ~/.ash_history
 4:chmod 755 /root/deploy
 ~~~
 
@@ -91,7 +91,7 @@ GNU Bash / Zsh 支持通过 `!` 快捷复用历史命令或参数：
 > ℹ️ **企业级合规审计真相**：`~/.bash_history` 归登录用户自己可写，攻击者只需执行 `unset HISTFILE` 或 `history -c` 就能轻易擦除痕迹。因此真正的生产安全审计绝不单靠 Shell 历史，而是通过内核级 **`auditd`**（监控 `execve` 系统调用）或堡垒机录像实时集中落盘到不可篡改的远端日志服务器。
 
 <details class="micro-quiz">
-<summary>🤔 现场微思考：配置了 HISTCONTROL=ignorespace 后，在命令最前面多敲一个空格执行 mysql -u root -pMyPass，命令确实没进 ~/.bash_history，这就算彻底防住密码泄露了吗？</summary>
+<summary>🤔 现场微思考：配置了 <code>HISTCONTROL=ignorespace</code> 后，在命令最前面多敲一个空格执行 <code>mysql -u root -pMyPass</code>，命令确实没进 <code>~/.bash_history</code>，这就算彻底防住密码泄露了吗？</summary>
 
 远远不够！前导空格只能绕过 Bash 自己的历史文件写入，但命令运行期间完整的参数列表仍明文暴露在 `/proc/<PID>/cmdline` 里，同机其他用户执行 `ps aux` 就能直接看见密码；如果服务器启用了内核级 `auditd`（捕获 `execve` 参数）或经过堡垒机操作审计，这条明文命令同样会被永久记入审计日志。真正安全的做法是省略 `-p` 后的明文改走交互输入，或通过 `600` 权限配置文件与标准输入传递凭据。
 

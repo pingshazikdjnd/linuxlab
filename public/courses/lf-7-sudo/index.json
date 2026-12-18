@@ -14,7 +14,7 @@
             "(?:^|[;&|\\s])su\\s+"
           ],
           "shell": "id newbie && [ \"$(id -u)\" -eq 0 ]",
-          "hint": "验证需同时满足三项：历史包含 adduser 与 su、系统中存在 newbie 账号、且当前终端已退回 root（id -u 等于 0）。若提示符仍是 $，请先敲 exit 返回 # 提示符再点击验证。"
+          "hint": "验证需同时满足三项：历史包含 adduser 与 su、系统中存在 newbie 账号、且当前终端已退回 root（id -u 等于 0）。可敲 whoami 确认：若仍显示 newbie，请先敲 exit 退回 root 会话再点击验证。"
         }
       },
       {

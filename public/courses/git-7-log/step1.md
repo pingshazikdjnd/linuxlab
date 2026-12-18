@@ -55,18 +55,24 @@ git log --follow -p -- src/auth/jwt.ts
 
 ## Pickaxe 核武器：直击“某段代码何时被改掉或删除”
 
-线上发现常量 `MAX_RETRY_COUNT` 数值变了，或者某个校验函数凭空消失，不必人肉翻几十个 Commit。直接用 `-S`（字面量出现次数增减变化）或 `-G`（正则匹配改动行内容）直达案发现场：
+线上发现常量 `MAX_RETRY_COUNT` 的数值被偷偷改小，或者某个校验函数凭空消失，不必人肉翻几十个 Commit。Git 提供两把精准检索利器，**切忌混用**：
+
+- **`-G "<正则>"`（按改动行匹配）**：只要某次提交的 `diff` 增删行里命中了正则就会出现——适合追查**同行改值**（例如把 `MAX_RETRY_COUNT = 5` 改成 `MAX_RETRY_COUNT = 2`）。
+- **`-S "<字面量>"`（按出现次数变化匹配）**：只有当该字符串在文件里的**出现次数发生增减**时才命中——适合追查某个函数或常量**何时被引入、何时被删除**（若只是同行改值，出现次数仍是 `1 → 1`，`-S` 会静默漏掉！）。
 
 ```bash
-# 搜索字面量增删次数发生变化的提交（精准定位引入或删改 MAX_RETRY_COUNT 的提交）
-git log -S "MAX_RETRY_COUNT" --oneline -p
+# 1. 追查同行改值（如 MAX_RETRY_COUNT 从 5 改成 2）：必须用 -G！
+git log -G "MAX_RETRY_COUNT" --oneline -p
 
-# 用正则表达式搜索变更行匹配的提交
+# 2. 追查某个函数/常量“何时被新增或彻底删掉”：用 -S 更精准无噪
+git log -S "verifySignature" --oneline -p
+
+# 3. 结合正则定位所有修改过 timeout 数值的提交
 git log -G "timeout\s*=\s*[0-9]+" --oneline
 ```
 
 ~~~text
-$ git log -S "MAX_RETRY_COUNT" --oneline
+$ git log -G "MAX_RETRY_COUNT" --oneline
 7e4c19a perf(rpc): 下调下游超时重试次数避免雪崩
 3a01f2b feat(rpc): 初始化客户端重试策略
 ~~~
@@ -139,11 +145,11 @@ Date:   Tue Dec 15 19:05:11 2026 +0800
 > ⚠️ **生产避坑：把 `git blame` 当“甩锅工具”，却不看 `git show <hash>` 背后的业务上下文**
 > `blame` 的真正价值是还原当年修改这行代码时的故障背景、Issue 编号与边界约束。盲目删掉别人三年前写的一行防御判断，极易把曾经修复过的线上 P0 故障重新引入。
 
-> 🧠 **核心直觉**：Git 历史是一张可编程检索的 DAG 图谱——宏观看 `--graph` 与区间切片，微观看 `-S` 与 `blame -w -C`，跨越数百提交的回归缺陷交给 `bisect run` 自动收敛。
+> 🧠 **核心直觉**：Git 历史是一张可编程检索的 DAG 图谱——宏观看 `--graph` 与区间切片，查同行改值用 `-G`、查引入/删除用 `-S`，逐行上下文靠 `blame -w -C`，跨越数百提交的回归缺陷交给 `bisect run` 自动收敛。
 
 <details class="micro-quiz">
-<summary>🤔 现场微思考：执行 <code>git bisect run</code> 自动排查回归缺陷时，如果中间恰好遇到一个编译报错、根本跑不了测试的历史提交，脚本应该返回什么退出码才能不误判该提交为 <code>bad</code>？</summary>
+<summary>🤔 现场微思考：某次提交仅把一行配置从 <code>MAX_RETRY_COUNT = 5</code> 改成了 <code>MAX_RETRY_COUNT = 2</code>（没有增删这行常量名），为什么 <code>git log -S "MAX_RETRY_COUNT"</code> 搜不到这次提交？应该换哪个参数？</summary>
 
-应该返回退出码 **`125`**！在 `git bisect run` 协议中，退出码 `0` 表示 `good`，`1`–`127`（除 `125` 外）表示 `bad`，而 **`125` 是专用的跳过码（等价于 `git bisect skip`）**，它会告诉 Git 当前提交不可测、自动挪到相邻提交继续二分，避免把普通编译错误误判成业务回归真凶。
+因为 `-S` 检查的是目标字符串在提交前后**出现次数的净变化**：修改前出现 1 次、修改后仍然出现 1 次（差值为 `0`），`-S` 会直接忽略它！要追踪这种“同行改值”提交，必须改用按差异行正则匹配的 **`git log -G "MAX_RETRY_COUNT"`**；只有追查某标识符何时被首次引入或彻底删除时，`-S` 才比 `-G` 更干净高效。
 
 </details>

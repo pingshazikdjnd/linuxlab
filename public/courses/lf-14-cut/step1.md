@@ -19,24 +19,56 @@
 cut -d ':' -f 1,3,7 /etc/passwd | head -n 6
 ```{{exec}}
 
-**预期输出与观察要点**：
-- 首行应为 `root:0:/bin/sh`，其后依次为 `daemon`、`bin` 等系统账号的 `名称:UID:Shell` 三元组。
+**预期输出**：
+
+~~~text
+root:0:/bin/sh
+daemon:1:/bin/sh
+bin:2:/bin/sh
+sys:3:/bin/sh
+sync:4:/bin/sync
+mail:8:/bin/sh
+~~~
+
+**观察要点**：
+- 首行为 `root:0:/bin/sh`，其后依次为 `daemon`、`bin`、`sys`、`sync`、`mail` 等系统账号的 `名称:UID:Shell` 三元组，输出沿用原始冒号分隔符。
 
 ## 实操二：用 `-s` 剔除注释行并提取资产清单
 
-环境已在 `/root/cut_lab/servers.csv` 预置了一份服务器资产表，首行是无逗号的 `# production server inventory` 注释。先直接切片、再加 `-s` 导出到 `/root/cut_lab/hosts_ip.txt`：
+环境已在 `/root/cut_lab/servers.csv` 预置了一份服务器资产表，首行是无逗号的 `# production server inventory` 注释。先直接切片观察默认透传行为：
 
 ```bash
 cut -d ',' -f 1,2 /root/cut_lab/servers.csv
 ```{{exec}}
 
+**预期输出**：
+
+~~~text
+# production server inventory
+web-01,10.0.1.11
+web-02,10.0.1.12
+db-01,10.0.2.21
+cache-01,10.0.3.31
+~~~
+
+**观察要点**：不加 `-s` 时，第 1 行不含逗号的 `# production server inventory` 注释被原样透传进了输出。
+
+现在加上 `-s` 过滤无分隔符行，并将纯净结果导出到 `/root/cut_lab/hosts_ip.txt`：
+
 ```bash
 cut -s -d ',' -f 1,2 /root/cut_lab/servers.csv > /root/cut_lab/hosts_ip.txt && cat /root/cut_lab/hosts_ip.txt
 ```{{exec}}
 
-**预期输出与观察要点**：
-- 不加 `-s` 时，第 1 行的 `# production server inventory` 会混入输出；
-- 加上 `-s` 后，注释行被自动过滤，`/root/cut_lab/hosts_ip.txt` 仅保留纯净的 4 行 `主机名,IP` 数据（首行为 `web-01,10.0.1.11`）。
+**预期输出**：
+
+~~~text
+web-01,10.0.1.11
+web-02,10.0.1.12
+db-01,10.0.2.21
+cache-01,10.0.3.31
+~~~
+
+**观察要点**：加上 `-s` 后，注释行被自动丢弃，`/root/cut_lab/hosts_ip.txt` 仅保留纯净的 4 行 `主机名,IP` 数据（首行为 `web-01,10.0.1.11`）。
 
 ## 实操三：按定长字符区间提取日志时间戳
 
@@ -46,8 +78,15 @@ cut -s -d ',' -f 1,2 /root/cut_lab/servers.csv > /root/cut_lab/hosts_ip.txt && c
 cut -c 1-20 /root/cut_lab/fixed_width.log
 ```{{exec}}
 
-**预期输出与观察要点**：
-- 精准输出三行时间戳：`2026-05-01T08:12:01Z`、`2026-05-01T08:12:04Z`、`2026-05-01T08:12:09Z`。
+**预期输出**：
+
+~~~text
+2026-05-01T08:12:01Z
+2026-05-01T08:12:04Z
+2026-05-01T08:12:09Z
+~~~
+
+**观察要点**：定宽字段无需依赖分隔符，直接按字符偏移区间 `1-20` 即可干净剥离时间戳。
 
 > 💡 **GNU/Linux 生产环境对照**：GNU Coreutils 的 `cut` 额外提供 `--complement`（反选，即“除指定列外全部保留”）与 `--output-delimiter=' | '`（替换输出分隔符）。本机 BusyBox `cut` 仅实现 POSIX 核心参数（`-d`、`-f`、`-c`、`-b`、`-s`），如需改变分隔符或重排列顺序，可直接上本机内置的 `awk -F ',' '{print $2, $1}'`。
 

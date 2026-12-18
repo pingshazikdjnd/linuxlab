@@ -40,9 +40,9 @@ kubectl debug -it order-api-6f9c8-k2m7z -n prod \
 
 ## 下一步拓展路径
 
-1. **鉴权与可视化**：继续研读 **Kubernetes Dashboard 与 RBAC 鉴权边界**，吃透最小权限审计与安全接入。
-2. **有状态持久化**：研读 **持久化存储抽象：PV / PVC / StorageClass**，掌握动态卷供给与防丢数铁律。
-3. **服务暴露与转发**：研读 **Kubernetes 流量转发：NodePort 与 Port-Forward**，打通 ClusterIP 到 Ingress 全链路。
+1. **服务暴露与转发**：接着研读 **《Kubernetes 流量转发：NodePort 与 Port-Forward》**，打通 ClusterIP、Endpoints 到 Ingress 的完整流量路径。
+2. **有状态持久化**：研读 **《持久化存储抽象：PV / PVC / StorageClass》**，掌握动态卷供给与防丢数铁律。
+3. **鉴权与安全收官**：研读 **《Kubernetes Dashboard 与 RBAC 鉴权边界》**，吃透最小权限审计与安全接入规范。
 
 <details class="micro-quiz">
 <summary>🤔 现场微思考：生产巡检发现一个业务 Pod 的 <code>STATUS</code> 显示 <code>Running</code>，但 <code>READY</code> 列一直是 <code>0/1</code>，且外部访问 Service 报连接拒绝。这说明进程挂了吗？你应该查什么配置？</summary>

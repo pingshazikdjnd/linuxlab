@@ -15,7 +15,7 @@ Unified Diff（统一差异格式）是 `patch`、`git diff` 与代码评审（C
 ~~~text
 --- /root/diff_lab/nginx_v1.conf        # 旧文件（- 代表从此处删除）
 +++ /root/diff_lab/nginx_v2.conf        # 新文件（+ 代表在新文件新增）
-@@ -1,10 +1,10 @@                       # Hunk 定位头：旧文件第 1 行起 10 行 -> 新文件第 1 行起 10 行
+@@ -1,11 +1,11 @@                       # Hunk 定位头：旧文件第 1 行起 11 行 -> 新文件第 1 行起 11 行
 -worker_processes 2;                    # 删除行
 +worker_processes 4;                    # 新增行
  events {                               # 前导空格：未变更的上下文锚点行
@@ -25,35 +25,97 @@ Unified Diff（统一差异格式）是 `patch`、`git diff` 与代码评审（C
 
 ## 实操一：配置比对、观察退出码并生成补丁文件
 
-环境已在 `/root/diff_lab/` 预置了新旧两版 Nginx 配置 `nginx_v1.conf` 与 `nginx_v2.conf`。先在终端预览完整差异，再重定向保存为补丁文件 `/root/diff_lab/nginx.patch` 并紧接着打印 `$?`：
+环境已在 `/root/diff_lab/` 预置了新旧两版 Nginx 配置 `nginx_v1.conf` 与 `nginx_v2.conf`。先在终端预览完整差异：
 
 ```bash
 diff -u /root/diff_lab/nginx_v1.conf /root/diff_lab/nginx_v2.conf
 ```{{exec}}
 
+**预期输出**：
+
+~~~text
+--- /root/diff_lab/nginx_v1.conf
++++ /root/diff_lab/nginx_v2.conf
+@@ -1,11 +1,11 @@
+-worker_processes 2;
++worker_processes 4;
+ events {
+-    worker_connections 1024;
++    worker_connections   1024;
+ }
+ http {
+-    keepalive_timeout 30;
++    keepalive_timeout 65;
+     upstream api_backend {
+         server 10.0.1.10:8080;
+-        server 10.0.1.11:8080;
++        server 10.0.1.12:8080;
+     }
+ }
+~~~
+
+**观察要点**：差异视图精准揪出 4 处改动——`worker_processes`、`worker_connections`（仅多出两个空格）、`keepalive_timeout` 与后端节点 `10.0.1.11` → `10.0.1.12`；且 BusyBox `diff` 的 `---`/`+++` 头不附带修改时间戳。
+
+再把标准补丁重定向保存到 `/root/diff_lab/nginx.patch`，并紧接着打印 `$?` 验证退出码：
+
 ```bash
 diff -u /root/diff_lab/nginx_v1.conf /root/diff_lab/nginx_v2.conf > /root/diff_lab/nginx.patch; echo "diff_exit=$?"
 ```{{exec}}
 
-**预期输出与观察要点**：
-- 差异视图精准揪出 4 处改动：`worker_processes`、`worker_connections`（仅多出两个空格）、`keepalive_timeout` 与后端节点 `10.0.1.11` → `10.0.1.12`；
-- `diff_exit=1` 现场验证了“存在差异即返回 `1`”的 POSIX 退出码契约。
+**预期输出**：
+
+~~~text
+diff_exit=1
+~~~
+
+**观察要点**：补丁内容已静默写入 `/root/diff_lab/nginx.patch`，终端打印 `diff_exit=1`，现场验证了“存在差异即返回 `1`”的 POSIX 退出码契约。
 
 ## 实操二：过滤空白噪音（`-w`）与递归目录巡检（`-rq`）
 
-编辑器自动格式化或缩进微调往往制造大量干扰视线的假差异。加上 `-w` 忽略空白字符变化，再用 `-rq` 一次性巡检两个发布目录 `release_v1` 与 `release_v2`：
+编辑器自动格式化或缩进微调往往制造大量干扰视线的假差异。加上 `-w` 忽略空白字符变化再比对一次：
 
 ```bash
 diff -uw /root/diff_lab/nginx_v1.conf /root/diff_lab/nginx_v2.conf
 ```{{exec}}
 
+**预期输出**：
+
+~~~text
+--- /root/diff_lab/nginx_v1.conf
++++ /root/diff_lab/nginx_v2.conf
+@@ -1,11 +1,11 @@
+-worker_processes 2;
++worker_processes 4;
+ events {
+     worker_connections 1024;
+ }
+ http {
+-    keepalive_timeout 30;
++    keepalive_timeout 65;
+     upstream api_backend {
+         server 10.0.1.10:8080;
+-        server 10.0.1.11:8080;
++        server 10.0.1.12:8080;
+     }
+ }
+~~~
+
+**观察要点**：加上 `-w` 后，仅有空格缩进变化的 `worker_connections` 行不再标红/标绿，输出立刻聚焦回 3 处实质性业务变更。
+
+再用 `-rq` 一次性递归巡检两个发布目录 `release_v1` 与 `release_v2`：
+
 ```bash
 diff -rq /root/diff_lab/release_v1 /root/diff_lab/release_v2
 ```{{exec}}
 
-**预期输出与观察要点**：
-- 加上 `-w` 后，仅有空格缩进变化的 `worker_connections` 行从输出中消失，聚焦回 3 处实质性业务变更；
-- `diff -rq` 递归扫描目录树，以极简摘要报告：`app.env` 内容不同、`feature.flag` 仅存在于 `release_v2`，完全一致的 `ports.conf` 静默跳过。
+**预期输出**：
+
+~~~text
+Files /root/diff_lab/release_v1/app.env and /root/diff_lab/release_v2/app.env differ
+Only in /root/diff_lab/release_v2: feature.flag
+~~~
+
+**观察要点**：`diff -rq` 递归扫描目录树，以极简摘要报告 `app.env` 内容不同、`feature.flag` 仅存在于 `release_v2`，而完全一致的 `ports.conf` 静默跳过。
 
 > 💡 **GNU/Linux 生产环境对照**：GNU `diff` 额外支持 `-y`（左右分栏对照）、`--color=auto`（终端红绿高亮）与 `-c`（Context 格式）；拿到 `.patch` 后，生产环境常用 `patch --dry-run -p0 < nginx.patch` 先预演，确认无冲突后再正式打补丁。
 

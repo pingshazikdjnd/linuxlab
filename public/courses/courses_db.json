@@ -2,7 +2,7 @@
   {
     "id": "linux-fundamentals",
     "title": "Linux 核心基础实战",
-    "description": "别再靠死记硬背参数学命令——从进程工作目录、inode、权限掩码到流式归档与文本管道，在真机里把 18 项高频基本功练成肌肉记忆。",
+    "description": "别再靠死记硬背参数学命令——从目录导航、文件生命周期、权限、链接与归档到文本切割排序，在真机里把 17 项高频基本功练成肌肉记忆。",
     "difficulty": "Beginner",
     "category": "core",
     "scenarios": [
@@ -95,12 +95,12 @@
         "estimatedMinutes": 8
       },
       {
-        "id": "lf-12-sort",
-        "title": "12. 文本排序与去重统计 (sort / uniq)",
-        "description": "剖析字典序与数值排序、LC_ALL=C 性能调优，掌握 sort | uniq -c 日志频次统计范式。",
+        "id": "lf-14-cut",
+        "title": "12. 结构化字段提取 (cut)",
+        "description": "掌握定界符切列与字节切片，厘清 cut 与 awk 在连续空白分隔场景下的边界。",
         "mode": "hands-on",
-        "tags": ["sort", "uniq", "排序", "去重"],
-        "estimatedMinutes": 10
+        "tags": ["cut", "CSV", "字段提取"],
+        "estimatedMinutes": 8
       },
       {
         "id": "lf-13-wc",
@@ -111,12 +111,12 @@
         "estimatedMinutes": 6
       },
       {
-        "id": "lf-14-cut",
-        "title": "14. 结构化字段提取 (cut)",
-        "description": "掌握定界符切列与字节切片，厘清 cut 与 awk 在连续空白分隔场景下的边界。",
+        "id": "lf-12-sort",
+        "title": "14. 文本排序与去重统计 (sort / uniq)",
+        "description": "剖析字典序与数值排序、LC_ALL=C 性能调优，掌握 cut | sort | uniq -c 日志频次统计范式。",
         "mode": "hands-on",
-        "tags": ["cut", "CSV", "字段提取"],
-        "estimatedMinutes": 8
+        "tags": ["sort", "uniq", "排序", "去重"],
+        "estimatedMinutes": 10
       },
       {
         "id": "lf-15-diff",
@@ -141,27 +141,27 @@
         "mode": "partial",
         "tags": ["date", "cal", "时间戳", "UTC"],
         "estimatedMinutes": 8
-      },
-      {
-        "id": "lf-18-wget-2",
-        "title": "18. SSH 加密文件传输指南 (SCP / SFTP)",
-        "description": "系统理解基于 SSH 隧道的安全传输、限速递归、跳板机穿透与生产替代方案。",
-        "mode": "reading",
-        "tags": ["scp", "sftp", "ssh", "文件传输"],
-        "estimatedMinutes": 8
       }
     ]
   },
   {
     "id": "linux-practical-labs",
     "title": "Linux 文件、文本与用户综合专题",
-    "description": "把零散命令串成完整工程动作：4 个多步骤实战实验室，覆盖生产日志清洗、发布前目录治理、重定向排雷与多用户权限隔离。",
+    "description": "把零散命令串成完整工程动作：4 个递进式实战实验室，从重定向排雷起步，打通生产日志清洗、发布前目录治理与多用户权限隔离。",
     "difficulty": "Beginner",
     "category": "specialty",
     "scenarios": [
       {
+        "id": "linux-files-introduction",
+        "title": "1. 重定向写入与文件生命周期速通",
+        "description": "通过 3 个带自动脚本验收的紧凑实验，掌握空文件创建、标准输出重定向与安全清理。",
+        "mode": "hands-on",
+        "tags": ["重定向", "echo", "touch", "rm", "verify"],
+        "estimatedMinutes": 10
+      },
+      {
         "id": "linux-file-viewing",
-        "title": "1. 日志查看与文本流处理综合实战 (cat / less / sed / grep)",
+        "title": "2. 日志查看与文本流处理综合实战 (cat / less / sed / grep)",
         "description": "围绕真实应用日志，贯通首尾速览、分页浏览、sed 流式编辑与 grep 正则排错。",
         "mode": "hands-on",
         "tags": ["cat", "head", "tail", "less", "sed", "grep", "日志"],
@@ -169,19 +169,11 @@
       },
       {
         "id": "linux-file-dir-management",
-        "title": "2. 项目目录治理与安全迁移实验",
+        "title": "3. 项目目录治理与安全迁移实验",
         "description": "模拟上线前工作区整理：目录巡检、批量脚手架创建、规范化备份迁移与安全清理。",
         "mode": "hands-on",
         "tags": ["目录治理", "mkdir", "cp", "mv", "rm"],
         "estimatedMinutes": 15
-      },
-      {
-        "id": "linux-files-introduction",
-        "title": "3. 重定向写入与文件生命周期速通",
-        "description": "通过 3 个带自动脚本验收的紧凑实验，掌握空文件创建、标准输出重定向与安全清理。",
-        "mode": "hands-on",
-        "tags": ["重定向", "echo", "touch", "rm", "verify"],
-        "estimatedMinutes": 10
       },
       {
         "id": "linux-user-management",
@@ -196,69 +188,13 @@
   {
     "id": "linux-advanced",
     "title": "Linux 进阶：进程、文本引擎与系统治理",
-    "description": "迈出从“会敲命令”到“敢管生产机”的关键一步：攻克进程信号、AWK 文本编程、systemd、防火墙、定时任务防重入与批处理流水线。",
+    "description": "迈出从“会敲命令”到“敢管生产机”的关键一步：按 Shell 环境 → 批处理引擎 → 进程与服务治理 → 网络远程 → 内核纵深防御四条主线逐级攻克。",
     "difficulty": "Intermediate",
     "category": "advanced",
     "scenarios": [
       {
-        "id": "la-1-process",
-        "title": "1. 进程管理与信号机制 (ps / top / kill)",
-        "description": "理解 /proc 进程模型、僵尸进程成因与 SIGTERM/SIGKILL 优雅停机规范。",
-        "mode": "partial",
-        "tags": ["ps", "top", "kill", "进程", "信号"],
-        "estimatedMinutes": 15
-      },
-      {
-        "id": "la-2-awk",
-        "title": "2. AWK 数据处理引擎实战",
-        "description": "掌握模式-动作执行流、自定义分隔符、条件过滤与 BEGIN/END 聚合统计。",
-        "mode": "hands-on",
-        "tags": ["awk", "文本处理", "日志统计"],
-        "estimatedMinutes": 15
-      },
-      {
-        "id": "la-3-network",
-        "title": "3. 网络接口与端口监听排查 (ip / netstat / ss)",
-        "description": "实操查看网卡路由与端口监听状态，对照现代 ss 与 TCP 连接状态机。",
-        "mode": "partial",
-        "tags": ["ip", "netstat", "ss", "网络", "端口"],
-        "estimatedMinutes": 12
-      },
-      {
-        "id": "la-4-systemd",
-        "title": "4. 服务治理核心 (systemd / systemctl)",
-        "description": "深入 PID 1 初始化体系、Unit 单元文件解剖、依赖编排与开机自启管理。",
-        "mode": "reading",
-        "tags": ["systemd", "systemctl", "服务管理"],
-        "estimatedMinutes": 12
-      },
-      {
-        "id": "la-5-journalctl",
-        "title": "5. 结构化系统日志中心 (journalctl)",
-        "description": "掌握 systemd-journald 二进制日志检索、按服务/时间窗口定位与磁盘配额清理。",
-        "mode": "reading",
-        "tags": ["journalctl", "日志", "systemd"],
-        "estimatedMinutes": 10
-      },
-      {
-        "id": "la-6-firewall",
-        "title": "6. Linux 防火墙与 Netfilter 机制 (iptables)",
-        "description": "解剖四表五链数据流向，掌握精准封禁、状态追踪放行与防 SSH 锁死铁律。",
-        "mode": "reading",
-        "tags": ["iptables", "firewalld", "防火墙", "Netfilter"],
-        "estimatedMinutes": 12
-      },
-      {
-        "id": "la-7-cron",
-        "title": "7. 定时任务调度与防重入 (Crontab)",
-        "description": "精通五段式时间表达式、cron 最小环境变量陷阱与 flock 防并发叠加实践。",
-        "mode": "reading",
-        "tags": ["cron", "crontab", "定时任务", "flock"],
-        "estimatedMinutes": 10
-      },
-      {
         "id": "la-8-env",
-        "title": "8. 环境变量与子进程继承 (env / export)",
+        "title": "1. 环境变量与子进程继承 (env / export)",
         "description": "通过实验验证局部 Shell 变量与导出环境变量在子进程间的传递边界。",
         "mode": "hands-on",
         "tags": ["env", "export", "环境变量"],
@@ -266,15 +202,95 @@
       },
       {
         "id": "la-9-alias",
-        "title": "9. 命令别名与安全包装 (alias)",
+        "title": "2. 命令别名与安全包装 (alias)",
         "description": "掌握别名展开时机、绕过别名的转义技巧及常用运维快捷别名设计。",
         "mode": "hands-on",
         "tags": ["alias", "unalias", "别名"],
         "estimatedMinutes": 8
       },
       {
+        "id": "la-2-awk",
+        "title": "3. AWK 数据处理引擎实战",
+        "description": "掌握模式-动作执行流、自定义分隔符、条件过滤与 BEGIN/END 聚合统计。",
+        "mode": "hands-on",
+        "tags": ["awk", "文本处理", "日志统计"],
+        "estimatedMinutes": 15
+      },
+      {
+        "id": "la-15-xargs",
+        "title": "4. 标准输入批处理引擎 (xargs)",
+        "description": "理解 ARG_MAX 参数长度上限，实操 find -print0 | xargs -0 安全处理含空格文件名。",
+        "mode": "hands-on",
+        "tags": ["xargs", "find", "管道", "批量处理"],
+        "estimatedMinutes": 10
+      },
+      {
+        "id": "la-1-process",
+        "title": "5. 进程管理与信号机制 (ps / top / kill)",
+        "description": "理解 /proc 进程模型、僵尸进程成因与 SIGTERM/SIGKILL 优雅停机规范。",
+        "mode": "partial",
+        "tags": ["ps", "top", "kill", "进程", "信号"],
+        "estimatedMinutes": 15
+      },
+      {
+        "id": "la-14-jobs",
+        "title": "6. 前后台作业调度 (jobs / bg / fg)",
+        "description": "实操后台启动、作业编号切换与进程信号状态流转，区分 Shell 作业与守护进程。",
+        "mode": "hands-on",
+        "tags": ["jobs", "bg", "fg", "作业控制"],
+        "estimatedMinutes": 10
+      },
+      {
+        "id": "la-13-screen",
+        "title": "7. 终端会话持久化 (screen / tmux)",
+        "description": "剖析断网触发 SIGHUP 导致任务中断的根因，掌握 tmux/screen 多窗格会话治理。",
+        "mode": "reading",
+        "tags": ["tmux", "screen", "SIGHUP", "后台会话"],
+        "estimatedMinutes": 10
+      },
+      {
+        "id": "la-4-systemd",
+        "title": "8. 服务治理核心 (systemd / systemctl)",
+        "description": "深入 PID 1 初始化体系、Unit 单元文件解剖、依赖编排与开机自启管理。",
+        "mode": "reading",
+        "tags": ["systemd", "systemctl", "服务管理"],
+        "estimatedMinutes": 12
+      },
+      {
+        "id": "la-5-journalctl",
+        "title": "9. 结构化系统日志中心 (journalctl)",
+        "description": "掌握 systemd-journald 二进制日志检索、按服务/时间窗口定位与磁盘配额清理。",
+        "mode": "reading",
+        "tags": ["journalctl", "日志", "systemd"],
+        "estimatedMinutes": 10
+      },
+      {
+        "id": "la-7-cron",
+        "title": "10. 定时任务调度与防重入 (Crontab)",
+        "description": "精通五段式时间表达式、cron 最小环境变量陷阱与 flock 防并发叠加实践。",
+        "mode": "reading",
+        "tags": ["cron", "crontab", "定时任务", "flock"],
+        "estimatedMinutes": 10
+      },
+      {
+        "id": "la-3-network",
+        "title": "11. 网络接口与端口监听排查 (ip / netstat / ss)",
+        "description": "实操查看网卡路由与端口监听状态，对照现代 ss 与 TCP 连接状态机。",
+        "mode": "partial",
+        "tags": ["ip", "netstat", "ss", "网络", "端口"],
+        "estimatedMinutes": 12
+      },
+      {
+        "id": "la-6-firewall",
+        "title": "12. Linux 防火墙与 Netfilter 机制 (iptables)",
+        "description": "解剖四表五链数据流向，掌握精准封禁、状态追踪放行与防 SSH 锁死铁律。",
+        "mode": "reading",
+        "tags": ["iptables", "firewalld", "防火墙", "Netfilter"],
+        "estimatedMinutes": 12
+      },
+      {
         "id": "la-10-wget",
-        "title": "10. 命令行下载与 HTTP 调试 (wget / curl)",
+        "title": "13. 命令行下载与 HTTP 调试 (wget / curl)",
         "description": "对比断点续传下载与 API 接口全链路调试（Header、TLS、超时重试与状态码提取）。",
         "mode": "reading",
         "tags": ["wget", "curl", "HTTP", "API"],
@@ -282,47 +298,31 @@
       },
       {
         "id": "la-11-ssh",
-        "title": "11. SSH 非对称密钥与工程化配置",
+        "title": "14. SSH 非对称密钥与工程化配置",
         "description": "详解 Ed25519 密钥对生成、公钥分发、严格目录权限校验与 ~/.ssh/config 跳板管理。",
         "mode": "reading",
         "tags": ["ssh", "ssh-keygen", "免密登录", "安全"],
         "estimatedMinutes": 12
       },
       {
+        "id": "lf-18-wget-2",
+        "title": "15. SSH 加密文件传输指南 (SCP / SFTP)",
+        "description": "系统理解基于 SSH 隧道的安全传输、限速递归、跳板机穿透与生产替代方案。",
+        "mode": "reading",
+        "tags": ["scp", "sftp", "ssh", "文件传输"],
+        "estimatedMinutes": 8
+      },
+      {
         "id": "la-12-rsync",
-        "title": "12. 增量同步与滚动校验 (rsync)",
+        "title": "16. 增量同步与滚动校验 (rsync)",
         "description": "理解 rsync 增量算法、目录尾部斜杠陷阱与 --dry-run 预演防误删规范。",
         "mode": "reading",
         "tags": ["rsync", "同步", "备份"],
         "estimatedMinutes": 10
       },
       {
-        "id": "la-13-screen",
-        "title": "13. 终端会话持久化 (screen / tmux)",
-        "description": "剖析断网触发 SIGHUP 导致任务中断的根因，掌握 tmux/screen 多窗格会话治理。",
-        "mode": "reading",
-        "tags": ["tmux", "screen", "SIGHUP", "后台会话"],
-        "estimatedMinutes": 10
-      },
-      {
-        "id": "la-14-jobs",
-        "title": "14. 前后台作业调度 (jobs / bg / fg)",
-        "description": "实操后台启动、作业编号切换与进程信号状态流转，区分 Shell 作业与守护进程。",
-        "mode": "hands-on",
-        "tags": ["jobs", "bg", "fg", "作业控制"],
-        "estimatedMinutes": 10
-      },
-      {
-        "id": "la-15-xargs",
-        "title": "15. 标准输入批处理引擎 (xargs)",
-        "description": "理解 ARG_MAX 参数长度上限，实操 find -print0 | xargs -0 安全处理含空格文件名。",
-        "mode": "hands-on",
-        "tags": ["xargs", "find", "管道", "批量处理"],
-        "estimatedMinutes": 10
-      },
-      {
         "id": "la-16-chattr",
-        "title": "16. 文件系统隐藏属性与不可变锁 (chattr / lsattr)",
+        "title": "17. 文件系统隐藏属性与不可变锁 (chattr / lsattr)",
         "description": "深入 inode 扩展标志位（+i / +a）的内核级防篡改机制，并观察不同文件系统支持边界。",
         "mode": "partial",
         "tags": ["chattr", "lsattr", "不可变属性", "安全"],
@@ -330,7 +330,7 @@
       },
       {
         "id": "la-17-selinux",
-        "title": "17. 强制访问控制架构 (SELinux)",
+        "title": "18. 强制访问控制架构 (SELinux)",
         "description": "理清 DAC 与 MAC 的本质区别，掌握安全上下文标签、策略模式切换与权限拒绝排障法。",
         "mode": "reading",
         "tags": ["selinux", "安全", "MAC"],
@@ -341,13 +341,21 @@
   {
     "id": "linux-troubleshooting",
     "title": "Linux 故障排查与运维诊断实战",
-    "description": "以一线 SRE 凌晨救火视角建立排障决策树：逐个击破高负载、磁盘/Inode 双满、删文件不释放空间、OOM 击杀、抓包与入侵溯源。",
+    "description": "以一线 SRE 排障决策树循序推进：从硬件与 /proc 摸底起步，逐个击破内存高负载、磁盘/Inode 双满、幽灵句柄、OOM、系统调用、L3→L4→抓包与入侵溯源。",
     "difficulty": "Advanced",
     "category": "ops",
     "scenarios": [
       {
+        "id": "lt-10-hardware",
+        "title": "1. 硬件拓扑与 /proc 伪文件系统盘点",
+        "description": "接手陌生主机第一步：实操读取 /proc/cpuinfo、/proc/partitions 与 /proc/mounts，完整对照 lscpu 与 lsblk。",
+        "mode": "partial",
+        "tags": ["proc", "cpuinfo", "lscpu", "lsblk", "硬件排查"],
+        "estimatedMinutes": 12
+      },
+      {
         "id": "lt-1-cpu-mem",
-        "title": "1. CPU 与内存瓶颈诊断 (free / /proc/meminfo / uptime / top)",
+        "title": "2. CPU 与内存瓶颈诊断 (free / /proc/meminfo / uptime / top)",
         "description": "破除“free 少即内存满”误区，实操剖析 Page Cache、Load Average 与 OOM Killer 排查链。",
         "mode": "partial",
         "tags": ["free", "top", "uptime", "内存", "CPU", "OOM"],
@@ -355,7 +363,7 @@
       },
       {
         "id": "lt-2-disk",
-        "title": "2. 磁盘容量与大文件追踪 (df / du / sort)",
+        "title": "3. 磁盘容量与大文件追踪 (df / du / sort)",
         "description": "掌握 Block 与 Inode 双满模型，实操 df -h 与 du -k | sort -nr 迅速揪出占满空间的大户。",
         "mode": "partial",
         "tags": ["df", "du", "磁盘", "inode", "空间排查"],
@@ -363,7 +371,7 @@
       },
       {
         "id": "lt-3-lsof",
-        "title": "3. 文件描述符与占用追踪 (lsof / /proc/fd)",
+        "title": "4. 文件描述符与占用追踪 (lsof / /proc/fd)",
         "description": "实操排查进程打开的文件句柄，深入剖析“文件已 rm 但磁盘空间不释放”与卸载报错根因。",
         "mode": "partial",
         "tags": ["lsof", "fd", "端口占用", "卸载失败"],
@@ -371,7 +379,7 @@
       },
       {
         "id": "lt-4-dmesg",
-        "title": "4. 内核环形缓冲区与异常审计 (dmesg)",
+        "title": "5. 内核环形缓冲区与异常审计 (dmesg)",
         "description": "实操筛选内核启动与硬件事件日志，掌握 OOM Killer 击杀记录与 I/O 报错定位方法。",
         "mode": "partial",
         "tags": ["dmesg", "内核日志", "OOM", "硬件报错"],
@@ -379,7 +387,7 @@
       },
       {
         "id": "lt-5-strace",
-        "title": "5. 系统调用透视与性能剖析 (strace)",
+        "title": "6. 系统调用透视与性能剖析 (strace)",
         "description": "深入 ptrace 机制、strace -c 热点统计与 -p 卡死定位，明确线上高并发环境性能红线。",
         "mode": "reading",
         "tags": ["strace", "syscall", "ptrace", "进程卡死"],
@@ -387,19 +395,11 @@
       },
       {
         "id": "lt-6-ping",
-        "title": "6. 网络连通性与延迟诊断 (ping / ICMP)",
+        "title": "7. 网络连通性与延迟诊断 (ping / ICMP)",
         "description": "实操解读 RTT、抖动、丢包率与 TTL，结合 traceroute/MTR 建立分层网络排错思路。",
         "mode": "hands-on",
         "tags": ["ping", "ICMP", "traceroute", "网络诊断"],
         "estimatedMinutes": 10
-      },
-      {
-        "id": "lt-7-tcpdump",
-        "title": "7. 抓包分析与 TCP 异常解码 (tcpdump)",
-        "description": "掌握 BPF 过滤表达式、三次握手/RST/重传报文特征及避免抓包打爆磁盘的生产规范。",
-        "mode": "reading",
-        "tags": ["tcpdump", "抓包", "TCP", "BPF"],
-        "estimatedMinutes": 12
       },
       {
         "id": "lt-8-nc",
@@ -410,20 +410,20 @@
         "estimatedMinutes": 10
       },
       {
+        "id": "lt-7-tcpdump",
+        "title": "9. 抓包分析与 TCP 异常解码 (tcpdump)",
+        "description": "掌握 BPF 过滤表达式、三次握手/RST/重传报文特征及避免抓包打爆磁盘的生产规范。",
+        "mode": "reading",
+        "tags": ["tcpdump", "抓包", "TCP", "BPF"],
+        "estimatedMinutes": 12
+      },
+      {
         "id": "lt-9-last",
-        "title": "9. 登录审计与入侵溯源 (last / who / w)",
+        "title": "10. 登录审计与入侵溯源 (last / who / w)",
         "description": "剖析 /var/log/wtmp 与 btmp 二进制审计日志，建立暴力破解识别与在线会话核查清单。",
         "mode": "reading",
         "tags": ["last", "who", "w", "安全审计", "wtmp"],
         "estimatedMinutes": 10
-      },
-      {
-        "id": "lt-10-hardware",
-        "title": "10. 硬件拓扑与 /proc 伪文件系统盘点",
-        "description": "直接实操读取 /proc/cpuinfo、/proc/partitions 与 /proc/mounts，完整对照 lscpu 与 lsblk。",
-        "mode": "partial",
-        "tags": ["proc", "cpuinfo", "lscpu", "lsblk", "硬件排查"],
-        "estimatedMinutes": 12
       }
     ]
   },
@@ -503,49 +503,49 @@
   {
     "id": "cloud-native-reading",
     "title": "Kubernetes 与容器网络拓展阅读",
-    "description": "把 Linux 进程、存储与网络内功延伸到云原生战场：吃透 K8s 单节点排查、RBAC 最小权限边界、PV/PVC 动态卷与 Service 流量链路（深度精读）。",
+    "description": "从单机端口暴露平滑过渡到云原生集群战场：吃透服务流量链路、K8s 单节点排查、Service 转发、PV/PVC 动态卷与 RBAC 最小权限边界（深度精读）。",
     "difficulty": "Intermediate",
     "category": "extension",
     "scenarios": [
       {
-        "id": "kubernetes-1node",
-        "title": "1. Kubernetes 集群架构与 Pod 排查入门",
-        "description": "理解控制面与工作节点分工、Namespace 隔离与 kubectl 高频巡检命令体系。",
-        "mode": "reading",
-        "tags": ["kubernetes", "k8s", "kubectl", "pod"],
-        "estimatedMinutes": 12
-      },
-      {
-        "id": "kubernetes-dashboard",
-        "title": "2. Kubernetes Dashboard 与 RBAC 鉴权边界",
-        "description": "剖析 Dashboard 部署清单、ServiceAccount 令牌鉴权与生产环境最小权限安全准则。",
-        "mode": "reading",
-        "tags": ["kubernetes", "dashboard", "RBAC"],
-        "estimatedMinutes": 10
-      },
-      {
-        "id": "kubernetes-volumes",
-        "title": "3. 持久化存储抽象：PV / PVC / StorageClass",
-        "description": "理解容器临时文件系统限制、动态卷供应绑定状态机及 Pod 挂载 Pending 排查。",
-        "mode": "reading",
-        "tags": ["kubernetes", "PV", "PVC", "StorageClass", "存储"],
-        "estimatedMinutes": 12
-      },
-      {
         "id": "network-traffic",
-        "title": "4. Linux 服务端口监听与流量暴露 (Nginx / Apache)",
+        "title": "1. Linux 服务端口监听与流量暴露 (Nginx / Apache)",
         "description": "对比 127.0.0.1 与 0.0.0.0 绑定差异，掌握 Web 服务启动、连通性验证与端口冲突排查。",
         "mode": "reading",
         "tags": ["nginx", "apache", "端口监听", "网络流量"],
         "estimatedMinutes": 10
       },
       {
+        "id": "kubernetes-1node",
+        "title": "2. Kubernetes 集群架构与 Pod 排查入门",
+        "description": "理解控制面与工作节点分工、Namespace 隔离与 kubectl 高频巡检命令体系。",
+        "mode": "reading",
+        "tags": ["kubernetes", "k8s", "kubectl", "pod"],
+        "estimatedMinutes": 12
+      },
+      {
         "id": "network-traffic-kubernetes",
-        "title": "5. Kubernetes 流量转发：NodePort 与 Port-Forward",
+        "title": "3. Kubernetes 流量转发：NodePort 与 Port-Forward",
         "description": "深入解析 Service/Endpoints 转发路径，对比 NodePort、port-forward 与生产级 Ingress。",
         "mode": "reading",
         "tags": ["kubernetes", "NodePort", "port-forward", "Service", "Ingress"],
         "estimatedMinutes": 12
+      },
+      {
+        "id": "kubernetes-volumes",
+        "title": "4. 持久化存储抽象：PV / PVC / StorageClass",
+        "description": "理解容器临时文件系统限制、动态卷供应绑定状态机及 Pod 挂载 Pending 排查。",
+        "mode": "reading",
+        "tags": ["kubernetes", "PV", "PVC", "StorageClass", "存储"],
+        "estimatedMinutes": 12
+      },
+      {
+        "id": "kubernetes-dashboard",
+        "title": "5. Kubernetes Dashboard 与 RBAC 鉴权边界",
+        "description": "剖析 Dashboard 部署清单、ServiceAccount 令牌鉴权与生产环境最小权限安全准则。",
+        "mode": "reading",
+        "tags": ["kubernetes", "dashboard", "RBAC"],
+        "estimatedMinutes": 10
       }
     ]
   }

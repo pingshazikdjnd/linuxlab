@@ -22,25 +22,54 @@
 
 ## 实操一：对比字典序与按列数值排序
 
-实验环境已在 `/root/sort_lab/scores.csv` 预置了一份微服务接口延迟采样表。先观察直接按第 2 列字典序排序的“错乱”现象：
+实验环境已在 `/root/sort_lab/scores.csv` 预置了一份微服务接口延迟采样表。和上一关刚学过的 `cut -d ','` 类似，`sort` 用 `-t ','` 指定逗号分隔符、用 `-k` 选中要排序的列。先观察直接按第 2 列字典序排序的“错乱”现象：
 
 ```bash
 sort -t ',' -k 2,2 /root/sort_lab/scores.csv
 ```{{exec}}
 
-**预期输出与观察要点**：
-- `search,1024,504` 会排在 `user,28,200` 和 `pay,9,200` 之前，因为字典序逐字符比较 `'1' < '2' < '9'`；
-- 表头 `service,latency_ms,status` 也被当成普通数据行混入了末尾。
+**预期输出**：
 
-现在使用 `tail -n +2` 剥离表头，结合 `LC_ALL=C` 与 `-k 2,2nr` 按第 2 列真实数值降序排列，并通过 `-o` 安全写入 `/root/sort_lab/latency_top.csv`：
+~~~text
+search,1024,504
+auth,120,200
+user,28,200
+gateway,310,502
+order,45,500
+cart,8,200
+pay,9,200
+service,latency_ms,status
+~~~
+
+**观察要点**：
+- `search,1024,504` 与 `auth,120,200` 排在 `user,28,200` 和 `pay,9,200` 之前，因为字典序逐字符比较 `'1' < '2' < '3' < '4' < '8' < '9'`；
+- 表头 `service,latency_ms,status`（首字符 `'l'` 排在数字之后）也被当成普通数据行混入了末尾。
+
+接下来我们把正确做法拆成 4 个清晰积木再组合运行：
+- `tail -n +2`：从第 2 行开始输出，剥离首行 CSV 表头；
+- `LC_ALL=C`：退回纯 ASCII 字节序比对，避免 Locale 干扰并提速；
+- `-t ','` 与 `-k 2,2nr`：按逗号分列，且起止均锁定为第 2 列（`,2` 防止串扰第 3 列）做数值（`n`）降序（`r`）排序；
+- `-o /root/sort_lab/latency_top.csv`：由 `sort` 内部安全落盘（替代高危的 `>` 重定向），随后 `&& cat` 立即回显核对：
 
 ```bash
 tail -n +2 /root/sort_lab/scores.csv | LC_ALL=C sort -t ',' -k 2,2nr -o /root/sort_lab/latency_top.csv && cat /root/sort_lab/latency_top.csv
 ```{{exec}}
 
-**预期输出与观察要点**：
-- 首行应为延迟最高的 `search,1024,504`，其次为 `gateway,310,502`、`auth,120,200`，末行为 `cart,8,200`；
-- 键写法 `-k 2,2nr` 中的 `,2` 非常关键：若只写 `-k 2nr`，排序键会从第 2 列一直延伸到行尾。
+**预期输出**：
+
+~~~text
+search,1024,504
+gateway,310,502
+auth,120,200
+order,45,500
+user,28,200
+pay,9,200
+cart,8,200
+~~~
+
+**观察要点**：
+- 表头已剥离，首行为延迟最高的 `search,1024,504`，末行为最低的 `cart,8,200`；
+- 键写法 `-k 2,2nr` 中的 `,2` 非常关键：若只写 `-k 2nr`，排序键会从第 2 列一直延伸到行尾，遇到同值行时可能被后续列干扰。
 
 > 💡 **GNU/Linux 生产环境对照**：GNU Coreutils 的 `sort` 额外支持 `-h`（解析 `10K`/`2.5M`/`1G` 人类可读单位，常配合 `du -sh * | sort -hr`）、`-V`（自然版本号排序，如 `v1.9` < `v1.10`）、`-S 50%`（调大内存缓冲）与 `--parallel=4`（多线程排序）。本机 BusyBox `sort` 不支持 `-h`，排查磁盘占用请改用 `du -k * | sort -nr`。
 

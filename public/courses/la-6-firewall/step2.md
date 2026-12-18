@@ -62,9 +62,10 @@ sudo service iptables save    # 写入 /etc/sysconfig/iptables
 # 1. 变更前立刻全量备份
 sudo iptables-save > /tmp/iptables.backup
 
-# 2. 启动 3 分钟自动回滚保命任务
-sudo sh -c 'sleep 180 && iptables-restore < /tmp/iptables.backup' &
+# 2. 用 nohup 启动 3 分钟自动回滚保命任务（必须免疫 SSH 断线触发的 SIGHUP！）
+sudo nohup sh -c 'sleep 180 && iptables-restore < /tmp/iptables.backup' >/dev/null 2>&1 &
 ROLLBACK_PID=$!
+# 备选更稳妥写法（若已安装 at）：echo "iptables-restore < /tmp/iptables.backup" | sudo at now + 3 minutes
 
 # 3. 永远先放行 ESTABLISHED 与 22 端口，最后一步才改默认策略为 DROP
 sudo iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT

@@ -38,35 +38,66 @@ Unix 进程模型有一条铁律：**子进程可以继承父进程的环境变�
 
 ## 实操一：亲眼验证子进程隔离 vs 点号 `.` 生效
 
-环境已预置 `/root/shell_lab/env_demo.sh`（内容为 `export DEMO_ORIGIN="from_script"`）。分别用 `sh` 和 `.` 执行，直观对比当前 Shell 中 `$DEMO_ORIGIN` 的变化：
+环境已预置 `/root/shell_lab/env_demo.sh`（内容为 `export DEMO_ORIGIN="from_script"`）。先用 `sh` 在子进程中执行，观察当前 Shell 里 `$DEMO_ORIGIN` 的值：
 
 ```bash
 sh /root/shell_lab/env_demo.sh && echo "after_sh=[$DEMO_ORIGIN]"
 ```{{exec}}
 
+**预期输出**：
+
+~~~text
+after_sh=[]
+~~~
+
+**观察要点**：`sh` 派生子 Shell 执行，子进程退出后环境变量随之销毁，父 Shell 毫发无损，因此方括号内为空。
+
+再改用 POSIX 点号 `.` 在当前进程内直接求值：
+
 ```bash
 . /root/shell_lab/env_demo.sh && echo "after_dot=[$DEMO_ORIGIN]"
 ```{{exec}}
 
-**预期输出与观察要点**：
-- 第一条命令输出 `after_sh=[]`——子进程退出后环境变量随之销毁，父 Shell 毫发无损；
-- 第二条命令输出 `after_dot=[from_script]`——点号 `.` 在当前进程内直接求值，变量即刻注入当前会话。
+**预期输出**：
+
+~~~text
+after_dot=[from_script]
+~~~
+
+**观察要点**：点号 `.` 不派生子进程，`DEMO_ORIGIN` 立刻注入当前会话。
 
 ## 实操二：持久化配置 `~/.profile` 并即时生效
 
-将常用长列表别名 `ll` 和业务环境变量 `APP_ENV='lab'` 追加到 `~/.profile`，再用 `. ~/.profile` 立刻载入当前终端并验明正身：
+将常用长列表别名 `ll` 和业务环境变量 `APP_ENV='lab'` 追加到 `~/.profile` 并确认落盘内容：
 
 ```bash
 printf "alias ll='ls -la'\nexport APP_ENV='lab'\n" >> ~/.profile && cat ~/.profile
 ```{{exec}}
 
+**预期输出**：
+
+~~~text
+# LinuxLab ~/.profile
+alias ll='ls -la'
+export APP_ENV='lab'
+~~~
+
+此时配置只是写进了文件，当前终端尚未生效。执行 `. ~/.profile` 立刻载入当前会话并验明正身：
+
 ```bash
 . ~/.profile && alias ll && echo "APP_ENV=$APP_ENV"
 ```{{exec}}
 
-**预期输出与观察要点**：
+**预期输出**：
+
+~~~text
+ll='ls -la'
+APP_ENV=lab
+~~~
+
+**观察要点**：
 - `alias ll` 打印 `ll='ls -la'`（可以直接试敲 `ll` 看效果）；
-- `echo "APP_ENV=$APP_ENV"` 打印 `APP_ENV=lab`；由于已持久化落盘到 `~/.profile`，下次以登录 Shell 重新进入时也会自动加载。
+- `APP_ENV` 立即变为 `lab`，且因已持久化到 `~/.profile`，下次以登录 Shell 重新进入时也会自动加载。
 
 > 💡 **GNU/Linux 生产环境对照**：在默认使用 **Bash** 的 Ubuntu/Debian/CentOS 生产主机中，交互式别名（如 `alias k='kubectl'`、`alias ll='ls -alF'`）通常写入 **`~/.bashrc`**，并用 `source ~/.bashrc`（等价于 `. ~/.bashrc`）即时重载；登录级 `PATH` 与全局语言环境变量放在 `~/.profile` 或 `~/.bash_profile`（Ubuntu 默认 `~/.profile` 内部会自动 `source ~/.bashrc`）。
 
