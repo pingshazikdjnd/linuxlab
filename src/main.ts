@@ -39,6 +39,7 @@ function bootstrap(): void {
   const sandboxView = new SandboxView(vmEngine, bridge, terminal, appStorage, drawer)
 
   let activeView: MountableView | null = null
+  let pauseTimer: number | undefined
 
   // 预拉取有效关卡集合用于顶栏进度胶囊统计
   courseRepository
@@ -55,9 +56,23 @@ function bootstrap(): void {
     activeView?.unmount()
     navbar.updateActiveRoute(route)
 
+    if (pauseTimer !== undefined) {
+      window.clearTimeout(pauseTimer)
+      pauseTimer = undefined
+    }
+
     // 工作台与沙盒使用全屏视口锁高布局；大厅与课程详情允许自然页面滚动
     const isFullHeight = route.view === 'scenario' || route.view === 'sandbox'
     document.body.classList.toggle('viewport-locked', isFullHeight)
+    if (!isFullHeight && vmEngine.hasEmulator()) {
+      pauseTimer = window.setTimeout(() => {
+        pauseTimer = undefined
+        const current = router.getRoute()
+        if (current.view !== 'scenario' && current.view !== 'sandbox') {
+          void vmEngine.pause()
+        }
+      }, 1500)
+    }
 
     switch (route.view) {
       case 'home':

@@ -71,7 +71,7 @@ export class HashRouter {
     return this.current
   }
 
-  navigate(route: AppRoute, options?: { replace?: boolean; silent?: boolean }): void {
+  navigate(route: AppRoute, options?: { replace?: boolean; silent?: boolean; force?: boolean }): void {
     const targetHash = buildHash(route)
     if (options?.silent) {
       this.current = route
@@ -85,6 +85,7 @@ export class HashRouter {
       return
     }
     if (window.location.hash === targetHash) {
+      if (!options?.force) return
       this.current = route
       for (const listener of this.listeners) {
         listener(this.current)

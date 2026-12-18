@@ -78,4 +78,19 @@ describe('HashRouter parsing & building', () => {
     })
     router.destroy()
   })
+
+  it('skips duplicate notifications for same hash unless force is true', () => {
+    window.location.hash = '#home'
+    const router = new HashRouter()
+    const spy = vi.fn()
+    router.subscribe(spy)
+
+    router.navigate({ view: 'home' })
+    expect(spy).not.toHaveBeenCalled()
+
+    router.navigate({ view: 'home' }, { force: true })
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect(spy).toHaveBeenCalledWith({ view: 'home' })
+    router.destroy()
+  })
 })

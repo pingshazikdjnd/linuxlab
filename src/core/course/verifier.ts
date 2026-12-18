@@ -60,11 +60,29 @@ export async function verifyStep(
   // 2. 若配置了真实 VM 校验表达式或外部 verify.sh，则在 Linux 虚拟机中实测验收
   let shellExpr = check.shell?.trim()
   if (!shellExpr && check.verifyScript) {
-    const loaded = await courseRepository.getVerifyScript(scenarioId, check.verifyScript)
-    if (loaded) {
-      // 去除 shebang 行，直接在 BusyBox ash 子 shell 执行
-      shellExpr = loaded.replace(/^#!.*\r?\n/, '').trim()
+    let loaded: string
+    try {
+      loaded = await courseRepository.getVerifyScript(scenarioId, check.verifyScript)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      return {
+        passed: false,
+        status: 'fail',
+        message: `校验脚本加载失败：${msg}`,
+        hint: check.hint || '请检查网络连接或刷新页面后重试验证。',
+      }
     }
+    // 去除 shebang 行，直接在 BusyBox ash 子 shell 执行
+    const normalized = loaded.replace(/^#!.*\r?\n/, '').trim()
+    if (!normalized) {
+      return {
+        passed: false,
+        status: 'fail',
+        message: `校验脚本内容为空（${check.verifyScript}），无法完成验收。`,
+        hint: check.hint || '请检查该关卡的校验脚本配置是否完整。',
+      }
+    }
+    shellExpr = normalized
   }
 
   if (shellExpr) {

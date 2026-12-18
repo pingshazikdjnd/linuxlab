@@ -151,4 +151,32 @@ describe('renderStepMarkdown', () => {
     expect(res.html).toContain('</button></p>')
     expect(res.html).not.toContain('evil.example')
   })
+
+  it('does not parse inline {{exec}} examples inside plain fenced code blocks (backticks or tildes)', () => {
+    const md = [
+      '```markdown',
+      '示例写法：`ls -la`{{exec}}',
+      '```',
+      '',
+      '~~~text',
+      '另一个示例：`cat /etc/passwd`{{exec}}',
+      '~~~',
+      '',
+      '真正可执行的行内命令：`pwd`{{exec}}',
+    ].join('\n')
+
+    const res = renderStepMarkdown(md, { allowQuickSend: true })
+    expect(res.execCommands).toEqual(['pwd'])
+    expect(extractExecCommands(md)).toEqual(['pwd'])
+
+    const doc = new DOMParser().parseFromString(`<body>${res.html}</body>`, 'text/html')
+    const preCodes = Array.from(doc.querySelectorAll('.code-block pre code'))
+    expect(preCodes).toHaveLength(2)
+    for (const codeEl of preCodes) {
+      expect(codeEl.querySelector('button')).toBeNull()
+    }
+    expect(preCodes[0].textContent).toContain('`ls -la`{{exec}}')
+    expect(preCodes[1].textContent).toContain('`cat /etc/passwd`{{exec}}')
+    expect(doc.querySelectorAll('button.exec-inline')).toHaveLength(1)
+  })
 })

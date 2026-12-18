@@ -14,7 +14,8 @@
     "test": "vitest run",
     "validate:courses": "node scripts/validate-courses.mjs",
     "prepare:v86": "node scripts/prepare-v86.mjs",
-    "gen:snapshot": "node scripts/gen-snapshot.mjs"
+    "gen:snapshot": "node scripts/gen-snapshot.mjs",
+    "postinstall": "node -e \"const fs=require('fs');const miss=['public/v86/libv86.js','public/v86/v86.wasm','public/v86/seabios.bin','public/v86/vgabios.bin'].filter(f=>!fs.existsSync(f));if(miss.length)console.warn('[LinuxLab] 缺少 v86 运行时资源 ('+miss.join(', ')+')，请执行: pnpm run prepare:v86');\""
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

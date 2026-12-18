@@ -22,6 +22,50 @@ const DB_PATH = path.join(COURSES_DIR, 'courses_db.json')
 
 const VALID_MODES = new Set(['hands-on', 'partial', 'reading'])
 const VALID_DIFFICULTIES = new Set(['Beginner', 'Intermediate', 'Advanced'])
+const SAFE_SCENARIO_ID_RE = /^[a-zA-Z0-9_-]+$/
+const SAFE_RELATIVE_ASSET_RE = /^[a-zA-Z0-9_./-]+$/
+
+function isSafeScenarioId(id) {
+  return typeof id === 'string' && SAFE_SCENARIO_ID_RE.test(id)
+}
+
+function isSafeRelativeAssetPath(assetPath) {
+  return (
+    typeof assetPath === 'string' &&
+    assetPath.length > 0 &&
+    !assetPath.startsWith('/') &&
+    !assetPath.includes('..') &&
+    SAFE_RELATIVE_ASSET_RE.test(assetPath)
+  )
+}
+
+function checkSetupCompatibility(label, scriptContent) {
+  const setupNoHeredoc = scriptContent.replace(/<<\s*['"]?(\w+)['"]?[\s\S]*?\r?\n\1(?:\r?\n|$)/g, '\n')
+  if (/\[\[[\s\S]*?\]\]/.test(setupNoHeredoc)) {
+    warnings.push(`[Setup 兼容] ${label} 含 bash [[ ... ]] 语法，请改用 POSIX [ ... ]`)
+  }
+  if (/(?:^|[;&|]\s*)source\s+/m.test(setupNoHeredoc)) {
+    warnings.push(`[Setup 兼容] ${label} 含 bash source 命令，请改用 POSIX '.'`)
+  }
+  if (/(?:^|[;&|\s])stat\s+/m.test(setupNoHeredoc)) {
+    warnings.push(`[Setup 兼容] ${label} 含 BusyBox 缺失的 stat 命令`)
+  }
+}
+
+function checkVerifyCompatibility(label, shellContent) {
+  if (/(?:^|[;&|\s])stat\s+/m.test(shellContent)) {
+    warnings.push(`[校验兼容] ${label} 禁止使用 BusyBox 缺失的 stat`)
+  }
+  if (/\[\[[\s\S]*?\]\]/.test(shellContent)) {
+    warnings.push(`[校验兼容] ${label} 含 bash [[ ... ]]，请改用 POSIX [ ... ]`)
+  }
+  if (/(?:^|[;&|]\s*)source\s+/m.test(shellContent)) {
+    warnings.push(`[校验兼容] ${label} 含 bash source 命令，请改用 POSIX '.'`)
+  }
+  if (/\blsattr\b[^|\n]*\|\s*grep\b/.test(shellContent)) {
+    warnings.push(`[校验严谨] ${label} 直接对 lsattr 整行 grep 易误匹配路径字符，请先用 awk '{print $1}' 提取属性列`)
+  }
+}
 
 // BusyBox 1.21.1 + Buildroot 2013.08 镜像中明确不支持的命令/参数模式
 const INCOMPATIBLE_EXEC_PATTERNS = [
@@ -155,6 +199,10 @@ for (const course of db) {
       errors.push(`课程 ${course.id} 下存在缺少 id/title 的场景`)
       continue
     }
+    if (!isSafeScenarioId(scenario.id)) {
+      errors.push(`课程 ${course.id} 下场景 id 非法（仅允许 [a-zA-Z0-9_-]+）: ${scenario.id}`)
+      continue
+    }
     if (seenScenarioIds.has(scenario.id)) {
       errors.push(`重复的场景 id: ${scenario.id}`)
     }
@@ -190,24 +238,32 @@ for (const course of db) {
       continue
     }
 
-    // 检查外部 setupScript / intro.background 文件存在性
-    const extSetup = idx.details?.setupScript || idx.details?.intro?.background
-    if (extSetup && !fs.existsSync(path.join(scenarioDir, extSetup))) {
-      errors.push(`场景 ${scenario.id} 引用的初始化脚本不存在: ${extSetup}`)
+    // 检查外部 setupScript / intro.background 路径安全、非空与 POSIX / BusyBox 兼容性
+    for (const [field, relPath] of [
+      ['details.setupScript', idx.details?.setupScript],
+      ['details.intro.background', idx.details?.intro?.background],
+    ]) {
+      if (!relPath) continue
+      if (!isSafeRelativeAssetPath(relPath)) {
+        errors.push(`场景 ${scenario.id} 的 ${field} 路径非法: ${relPath}`)
+        continue
+      }
+      const extPath = path.join(scenarioDir, relPath)
+      if (!fs.existsSync(extPath)) {
+        errors.push(`场景 ${scenario.id} 引用的初始化脚本不存在: ${relPath}`)
+        continue
+      }
+      const extContent = fs.readFileSync(extPath, 'utf8')
+      if (!extContent.trim()) {
+        errors.push(`场景 ${scenario.id} 引用的初始化脚本内容为空: ${relPath}`)
+        continue
+      }
+      checkSetupCompatibility(`${scenario.id} ${field} (${relPath})`, extContent)
     }
 
     // 检查 details.setup 的 POSIX / BusyBox ash 兼容性（禁止 bashism）
     if (typeof idx.details?.setup === 'string' && idx.details.setup.trim()) {
-      const setupNoHeredoc = idx.details.setup.replace(/<<\s*['"]?(\w+)['"]?[\s\S]*?\r?\n\1(?:\r?\n|$)/g, '\n')
-      if (/\[\[[\s\S]*?\]\]/.test(setupNoHeredoc)) {
-        warnings.push(`[Setup 兼容] ${scenario.id} details.setup 含 bash [[ ... ]] 语法，请改用 POSIX [ ... ]`)
-      }
-      if (/(?:^|[;&|]\s*)source\s+/m.test(setupNoHeredoc)) {
-        warnings.push(`[Setup 兼容] ${scenario.id} details.setup 含 bash source 命令，请改用 POSIX '.'`)
-      }
-      if (/(?:^|[;&|\s])stat\s+/m.test(setupNoHeredoc)) {
-        warnings.push(`[Setup 兼容] ${scenario.id} details.setup 含 BusyBox 缺失的 stat 命令`)
-      }
+      checkSetupCompatibility(`${scenario.id} details.setup`, idx.details.setup)
     }
 
     const steps = []
@@ -225,22 +281,30 @@ for (const course of db) {
       totalSteps++
       if (step.verify || step.check) stepsWithVerify++
 
-      if (step.verify && !fs.existsSync(path.join(scenarioDir, step.verify))) {
-        errors.push(`场景 ${scenario.id} 第 ${i + 1} 步引用的校验脚本不存在: ${step.verify}`)
-      }
-      if (step.check?.verifyScript && !fs.existsSync(path.join(scenarioDir, step.check.verifyScript))) {
-        errors.push(`场景 ${scenario.id} 第 ${i + 1} 步 check.verifyScript 不存在: ${step.check.verifyScript}`)
+      for (const [field, relPath] of [
+        ['step.verify', step.verify],
+        ['check.verifyScript', step.check?.verifyScript],
+      ]) {
+        if (!relPath) continue
+        if (!isSafeRelativeAssetPath(relPath)) {
+          errors.push(`场景 ${scenario.id} 第 ${i + 1} 步 ${field} 路径非法: ${relPath}`)
+          continue
+        }
+        const scriptPath = path.join(scenarioDir, relPath)
+        if (!fs.existsSync(scriptPath)) {
+          errors.push(`场景 ${scenario.id} 第 ${i + 1} 步引用的校验脚本不存在 (${field}): ${relPath}`)
+          continue
+        }
+        const rawScript = fs.readFileSync(scriptPath, 'utf8')
+        const stripped = rawScript.replace(/^#!.*\r?\n/, '').trim()
+        if (!stripped) {
+          errors.push(`场景 ${scenario.id} 第 ${i + 1} 步引用的校验脚本内容为空 (${field}): ${relPath}`)
+          continue
+        }
+        checkVerifyCompatibility(`${scenario.id} 第 ${i + 1} 步 ${field} (${relPath})`, stripped)
       }
       if (step.check?.shell) {
-        if (/(?:^|[;&|\s])stat\s+/m.test(step.check.shell)) {
-          warnings.push(`[校验兼容] ${scenario.id} 第 ${i + 1} 步 check.shell 禁止使用 BusyBox 缺失的 stat`)
-        }
-        if (/\[\[[\s\S]*?\]\]/.test(step.check.shell)) {
-          warnings.push(`[校验兼容] ${scenario.id} 第 ${i + 1} 步 check.shell 含 bash [[ ... ]]，请改用 POSIX [ ... ]`)
-        }
-        if (/\blsattr\b[^|\n]*\|\s*grep\b/.test(step.check.shell)) {
-          warnings.push(`[校验严谨] ${scenario.id} 第 ${i + 1} 步 check.shell 直接对 lsattr 整行 grep 易误匹配路径字符，请先用 awk '{print $1}' 提取属性列`)
-        }
+        checkVerifyCompatibility(`${scenario.id} 第 ${i + 1} 步 check.shell`, step.check.shell)
       }
       if (Array.isArray(step.check?.commandPatterns)) {
         for (const pat of step.check.commandPatterns) {
@@ -254,6 +318,10 @@ for (const course of db) {
 
       if (!step.text) {
         errors.push(`场景 ${scenario.id} 第 ${i + 1} 步缺少 text 字段`)
+        continue
+      }
+      if (!isSafeRelativeAssetPath(step.text)) {
+        errors.push(`场景 ${scenario.id} 第 ${i + 1} 步 text 路径非法: ${step.text}`)
         continue
       }
       const mdPath = path.join(scenarioDir, step.text)

@@ -10,6 +10,9 @@ export interface TerminalDimensions {
 }
 
 export class TerminalController {
+  private static readonly MAX_PENDING_BYTES = 262144
+  private static readonly TRIM_TARGET_BYTES = 196608
+
   private term: Terminal | null = null
   private fitAddon: FitAddon | null = null
   private hostElement: HTMLDivElement | null = null
@@ -84,9 +87,17 @@ export class TerminalController {
 
   private enqueueByte(byte: number): void {
     this.pendingBytes.push(byte)
-    if (this.flushScheduled) return
+    if (this.pendingBytes.length > TerminalController.MAX_PENDING_BYTES) {
+      this.pendingBytes = this.pendingBytes.slice(-TerminalController.TRIM_TARGET_BYTES)
+      this.decoder = new TextDecoder('utf-8', { fatal: false })
+    }
+    this.scheduleFlush()
+  }
+
+  private scheduleFlush(): void {
+    if (this.flushScheduled || !this.term || this.pendingBytes.length === 0) return
     this.flushScheduled = true
-    window.requestAnimationFrame(() => {
+    const flush = () => {
       this.flushScheduled = false
       if (!this.term || this.pendingBytes.length === 0) return
       const chunk = new Uint8Array(this.pendingBytes)
@@ -95,7 +106,12 @@ export class TerminalController {
       if (decoded) {
         this.term.write(decoded)
       }
-    })
+    }
+    if (typeof document !== 'undefined' && document.hidden) {
+      window.setTimeout(flush, 250)
+    } else {
+      window.requestAnimationFrame(flush)
+    }
   }
 
   mount(container: HTMLElement): void {
@@ -117,9 +133,18 @@ export class TerminalController {
     })
     this.resizeObserver.observe(container)
 
+    this.scheduleFlush()
     window.requestAnimationFrame(() => {
       this.fit()
     })
+  }
+
+  unmount(): void {
+    this.resizeObserver?.disconnect()
+    this.resizeObserver = null
+    if (this.hostElement?.parentElement) {
+      this.hostElement.parentElement.removeChild(this.hostElement)
+    }
   }
 
   fit(): void {
@@ -184,7 +209,7 @@ export class TerminalController {
    * 演示模式或沙盒预设：通过 VM 串行队列分片发送，防止多条长命令或校验并发交错写入串口
    */
   sendCommand(command: string): void {
-    if (!this.vm.isReady()) return
+    if (!this.vm.isReady() && !this.vm.isPaused()) return
     const normalized = command.replace(/\r\n/g, '\n').trim()
     if (!normalized) return
     this.bridge.tracker.recordDirectCommand(normalized)

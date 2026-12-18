@@ -22,6 +22,8 @@ export class VmEngine {
   private textEncoder = new TextEncoder()
   private libLoadPromise: Promise<void> | null = null
   private opChain: Promise<unknown> = Promise.resolve()
+  private exclusiveCount = 0
+  private paused = false
   private activeContextId: string | null = null
 
   constructor(options?: VmBootOptions) {
@@ -45,7 +47,11 @@ export class VmEngine {
   }
 
   isReady(): boolean {
-    return this.status.kind === 'ready' && this.emulator !== null
+    return this.status.kind === 'ready' && this.emulator !== null && !this.paused
+  }
+
+  isPaused(): boolean {
+    return this.paused && this.emulator !== null
   }
 
   /**
@@ -53,7 +59,7 @@ export class VmEngine {
    * 用于屏蔽交互键盘输入，避免撕裂分片串口脚本或残留 stty -echo。
    */
   isBusy(): boolean {
-    return !this.isReady() || this.captureListener !== null
+    return !this.isReady() || this.captureListener !== null || this.exclusiveCount > 0
   }
 
   hasEmulator(): boolean {
@@ -82,7 +88,15 @@ export class VmEngine {
   }
 
   private enqueue<T>(task: () => Promise<T>): Promise<T> {
-    const run = this.opChain.then(task, task)
+    const wrapped = async (): Promise<T> => {
+      this.exclusiveCount++
+      try {
+        return await task()
+      } finally {
+        this.exclusiveCount--
+      }
+    }
+    const run = this.opChain.then(wrapped, wrapped)
     this.opChain = run.catch(() => undefined)
     return run
   }
@@ -114,66 +128,87 @@ export class VmEngine {
     return this.libLoadPromise
   }
 
-  private async fetchAndDecodeSnapshot(url: string): Promise<ArrayBuffer> {
+  private async fetchAndDecodeSnapshot(url: string, timeoutMs = 30000): Promise<ArrayBuffer> {
     this.emitStatus({ kind: 'loading', message: '正在下载系统快照…', progress: 0 })
-    const res = await fetch(url)
-    if (!res.ok) {
-      throw new Error(`快照下载失败（HTTP ${res.status}）`)
-    }
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => controller.abort(new Error('快照下载超时')), timeoutMs)
+    let reader: ReadableStreamDefaultReader<Uint8Array> | null = null
 
-    const totalHeader = res.headers.get('content-length')
-    const total = totalHeader ? Number.parseInt(totalHeader, 10) : 0
-    let bytes: Uint8Array
+    try {
+      const res = await fetch(url, { signal: controller.signal })
+      if (!res.ok) {
+        throw new Error(`快照下载失败（HTTP ${res.status}）`)
+      }
 
-    if (res.body && total > 0) {
-      const reader = res.body.getReader()
-      const chunks: Uint8Array[] = []
-      let loaded = 0
-      while (true) {
-        const { done, value } = await reader.read()
-        if (done) break
-        if (value) {
-          chunks.push(value)
-          loaded += value.byteLength
-          const pct = Math.min(95, Math.round((loaded / total) * 95))
-          this.emitStatus({
-            kind: 'loading',
-            message: `正在下载系统快照 ${pct}%`,
-            progress: pct,
-          })
+      const totalHeader = res.headers.get('content-length')
+      const total = totalHeader ? Number.parseInt(totalHeader, 10) : 0
+      let bytes: Uint8Array
+
+      if (res.body && total > 0) {
+        reader = res.body.getReader()
+        const chunks: Uint8Array[] = []
+        let loaded = 0
+        while (true) {
+          const { done, value } = await reader.read()
+          if (done) break
+          if (value) {
+            chunks.push(value)
+            loaded += value.byteLength
+            const pct = Math.min(95, Math.round((loaded / total) * 95))
+            this.emitStatus({
+              kind: 'loading',
+              message: `正在下载系统快照 ${pct}%`,
+              progress: pct,
+            })
+          }
         }
+        reader = null
+        bytes = new Uint8Array(loaded)
+        let offset = 0
+        for (const chunk of chunks) {
+          bytes.set(chunk, offset)
+          offset += chunk.byteLength
+        }
+      } else {
+        bytes = new Uint8Array(await res.arrayBuffer())
       }
-      bytes = new Uint8Array(loaded)
-      let offset = 0
-      for (const chunk of chunks) {
-        bytes.set(chunk, offset)
-        offset += chunk.byteLength
-      }
-    } else {
-      bytes = new Uint8Array(await res.arrayBuffer())
-    }
 
-    if (url.endsWith('.zst')) {
-      this.emitStatus({ kind: 'loading', message: '正在解压系统内存快照…', progress: 96 })
-      // 让出一帧给 UI 渲染进度文案
-      await new Promise((r) => setTimeout(r, 16))
-      const raw = fzstd.decompress(bytes)
-      const copy = new Uint8Array(raw.byteLength)
-      copy.set(raw)
+      if (url.endsWith('.zst')) {
+        this.emitStatus({ kind: 'loading', message: '正在解压系统内存快照…', progress: 96 })
+        // 让出一帧给 UI 渲染进度文案
+        await new Promise((r) => setTimeout(r, 16))
+        const raw = fzstd.decompress(bytes)
+        const copy = new Uint8Array(raw.byteLength)
+        copy.set(raw)
+        return copy.buffer
+      }
+
+      const copy = new Uint8Array(bytes.byteLength)
+      copy.set(bytes)
       return copy.buffer
+    } catch (err) {
+      if (reader) {
+        void reader.cancel().catch(() => {})
+      }
+      throw err
+    } finally {
+      window.clearTimeout(timer)
     }
-
-    const copy = new Uint8Array(bytes.byteLength)
-    copy.set(bytes)
-    return copy.buffer
   }
 
   async ensureBooted(): Promise<void> {
     if (this.isReady()) return
+    if (this.paused && this.emulator) {
+      return this.resume()
+    }
     if (this.bootPromise) return this.bootPromise
 
     this.bootPromise = this.enqueue(async () => {
       if (this.isReady()) return
+      if (this.paused && this.emulator) {
+        await this.resumeInternal()
+        return
+      }
       const { profile, useSnapshot } = this.bootOptions
       try {
         this.emitStatus({ kind: 'loading', message: '正在初始化虚拟化引擎…', progress: 5 })
@@ -194,7 +229,17 @@ export class VmEngine {
           }
         }
 
-        await this.bootEmulator(snapshotReady)
+        if (snapshotReady) {
+          try {
+            await this.bootEmulator(true)
+          } catch (restoreErr) {
+            console.warn('[VmEngine] 快照恢复失败，自动降级为 ISO 冷启动:', restoreErr)
+            this.cleanStateBuffer = null
+            await this.bootEmulator(false)
+          }
+        } else {
+          await this.bootEmulator(false)
+        }
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err)
         this.emitStatus({ kind: 'error', message: `虚拟机启动失败：${msg}` })
@@ -274,6 +319,7 @@ export class VmEngine {
       const pendingTimers: number[] = []
       let onBootByte: ((byte: number) => void) | null = null
       let onReady: (() => void) | null = null
+      let onDownloadError: ((e: { file_name?: string }) => void) | null = null
 
       const schedule = (fn: () => void, ms: number): void => {
         const id = window.setTimeout(() => {
@@ -289,6 +335,7 @@ export class VmEngine {
         pendingTimers.length = 0
         if (onBootByte) emulator.remove_listener('serial0-output-byte', onBootByte)
         if (onReady) emulator.remove_listener('emulator-ready', onReady)
+        if (onDownloadError) emulator.remove_listener('download-error', onDownloadError)
       }
 
       const finish = (err?: Error) => {
@@ -314,9 +361,10 @@ export class VmEngine {
         }
       }
 
-      emulator.add_listener('download-error', (e: { file_name?: string }) => {
+      onDownloadError = (e: { file_name?: string }) => {
         finish(new Error(`加载 ${e.file_name || '镜像'} 失败`))
-      })
+      }
+      emulator.add_listener('download-error', onDownloadError)
 
       if (useSnapshotBuffer) {
         timeoutId = window.setTimeout(() => {
@@ -380,14 +428,35 @@ export class VmEngine {
   }
 
   async reset(): Promise<boolean> {
+    const hadEmulator = this.emulator !== null
+    this.activeContextId = null
     await this.ensureBooted()
+    if (!hadEmulator) {
+      return this.isReady()
+    }
     return this.enqueue(async () => {
-      if (!this.emulator || !this.cleanStateBuffer) return false
+      this.activeContextId = null
+      if (!this.emulator) return false
       this.emitStatus({ kind: 'resetting', message: '正在重置 Linux 环境…' })
       try {
+        if (!this.cleanStateBuffer) {
+          const broken = this.emulator
+          this.emulator = null
+          this.bootPromise = null
+          this.paused = false
+          try {
+            if (typeof broken.destroy === 'function') await broken.destroy()
+            else await broken.stop()
+          } catch {
+            // ignore
+          }
+          await this.bootEmulator(false)
+          return this.isReady()
+        }
         await this.emulator.stop()
         await this.emulator.restore_state(this.cleanStateBuffer.slice(0))
         await this.emulator.run()
+        this.paused = false
         await new Promise((r) => window.setTimeout(r, 80))
         this.emitStatus({ kind: 'ready', message: 'Linux 终端已就绪', progress: 100 })
         return true
@@ -396,6 +465,7 @@ export class VmEngine {
         const broken = this.emulator
         this.emulator = null
         this.bootPromise = null
+        this.paused = false
         this.activeContextId = null
         if (broken) {
           try {
@@ -411,27 +481,76 @@ export class VmEngine {
     })
   }
 
-  sendText(text: string): void {
-    if (!this.emulator) return
-    const bytes = this.textEncoder.encode(text)
+  sendBytes(bytes: Uint8Array): void {
+    if (!this.emulator || bytes.byteLength === 0) return
     if (typeof this.emulator.serial_send_bytes === 'function') {
       this.emulator.serial_send_bytes(0, bytes)
     } else {
-      for (let i = 0; i < text.length; i++) {
-        this.emulator.serial0_send(text[i])
+      for (let i = 0; i < bytes.byteLength; i++) {
+        this.emulator.serial0_send(String.fromCharCode(bytes[i]))
       }
     }
   }
 
+  sendText(text: string): void {
+    if (!this.emulator || !text) return
+    this.sendBytes(this.textEncoder.encode(text))
+  }
+
+  private async resumeInternal(): Promise<void> {
+    if (!this.emulator) return
+    if (!this.paused) {
+      if (this.status.kind !== 'ready') {
+        this.emitStatus({ kind: 'ready', message: 'Linux 终端已就绪', progress: 100 })
+      }
+      return
+    }
+    try {
+      await this.emulator.run()
+      this.paused = false
+      this.emitStatus({ kind: 'ready', message: 'Linux 终端已就绪', progress: 100 })
+    } catch (err) {
+      this.paused = false
+      const msg = err instanceof Error ? err.message : String(err)
+      this.emitStatus({ kind: 'error', message: `虚拟机恢复失败：${msg}` })
+      throw err
+    }
+  }
+
+  async pause(): Promise<void> {
+    return this.enqueue(async () => {
+      if (!this.emulator || this.paused || this.status.kind !== 'ready') return
+      try {
+        await this.emulator.stop()
+        this.paused = true
+        this.emitStatus({ kind: 'idle', message: '虚拟机已挂起（切回终端自动恢复）' })
+      } catch (err) {
+        console.warn('[VmEngine] 挂起虚拟机失败:', err)
+      }
+    })
+  }
+
+  async resume(): Promise<void> {
+    return this.enqueue(() => this.resumeInternal())
+  }
+
   sendTextQueued(text: string): Promise<void> {
     return this.enqueue(async () => {
+      if (this.paused && this.emulator) {
+        await this.resumeInternal()
+      }
       if (!this.isReady()) return
       this.sendText(text)
     })
   }
 
   runExclusive<T>(task: () => Promise<T>): Promise<T> {
-    return this.enqueue(task)
+    return this.enqueue(async () => {
+      if (this.paused && this.emulator) {
+        await this.resumeInternal()
+      }
+      return task()
+    })
   }
 }
 

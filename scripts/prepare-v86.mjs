@@ -7,7 +7,6 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import https from 'node:https'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 
@@ -33,73 +32,79 @@ const npmBuildDir = resolveV86BuildDir()
 function copyFromPkg(name) {
   const src = path.join(npmBuildDir, name)
   if (!fs.existsSync(src)) {
-    console.error(`[跳过] 未找到 ${src}，请先运行 pnpm install`)
-    return
+    console.error(`[缺失] 未找到 ${src}，请先运行 pnpm install`)
+    return false
   }
-  fs.copyFileSync(src, path.join(v86Dir, name))
-  console.log(`[复制] ${name} <- ${path.relative(ROOT, src)}`)
+  try {
+    fs.copyFileSync(src, path.join(v86Dir, name))
+    const destSize = fs.statSync(path.join(v86Dir, name)).size
+    if (destSize <= 0) {
+      console.error(`[失败] 复制 ${name} 后文件为空`)
+      return false
+    }
+    console.log(`[复制] ${name} <- ${path.relative(ROOT, src)}`)
+    return true
+  } catch (err) {
+    console.error(`[失败] 复制 ${name}: ${err instanceof Error ? err.message : String(err)}`)
+    return false
+  }
 }
 
-function downloadAtomically(url, dest) {
+async function downloadAtomically(url, dest) {
   const tmpDest = `${dest}.tmp`
-  return new Promise((resolve, reject) => {
-    const cleanup = () => {
-      if (fs.existsSync(tmpDest)) {
-        try {
-          fs.unlinkSync(tmpDest)
-        } catch {
-          // ignore
-        }
+  let fd = null
+  try {
+    const res = await fetch(url, {
+      signal: AbortSignal.timeout(30000),
+      redirect: 'follow',
+    })
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status} ${res.statusText}`)
+    }
+    const contentLengthHeader = res.headers.get('content-length')
+    const expectedLength = contentLengthHeader !== null ? Number(contentLengthHeader) : null
+    const buf = Buffer.from(await res.arrayBuffer())
+    if (buf.length === 0) {
+      throw new Error('下载结果为空文件')
+    }
+    if (expectedLength !== null && Number.isFinite(expectedLength) && buf.length !== expectedLength) {
+      throw new Error(`下载不完整: 预期 ${expectedLength} bytes，实际 ${buf.length} bytes`)
+    }
+    fd = fs.openSync(tmpDest, 'w')
+    fs.writeSync(fd, buf, 0, buf.length)
+    fs.closeSync(fd)
+    fd = null
+    fs.renameSync(tmpDest, dest)
+  } catch (err) {
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd)
+      } catch {
+        // ignore close error
+      }
+      fd = null
+    }
+    if (fs.existsSync(tmpDest)) {
+      try {
+        fs.unlinkSync(tmpDest)
+      } catch {
+        // ignore unlink error
       }
     }
-    const request = (u, redirects = 0) => {
-      https
-        .get(u, (res) => {
-          if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-            res.resume()
-            if (redirects > 5) {
-              cleanup()
-              return reject(new Error('重定向次数过多'))
-            }
-            return request(res.headers.location, redirects + 1)
-          }
-          if (res.statusCode !== 200) {
-            res.resume()
-            cleanup()
-            return reject(new Error(`HTTP ${res.statusCode}`))
-          }
-          const file = fs.createWriteStream(tmpDest)
-          res.pipe(file)
-          file.on('finish', () => {
-            file.close(() => {
-              try {
-                fs.renameSync(tmpDest, dest)
-                resolve()
-              } catch (err) {
-                cleanup()
-                reject(err)
-              }
-            })
-          })
-          file.on('error', (err) => {
-            cleanup()
-            reject(err)
-          })
-        })
-        .on('error', (err) => {
-          cleanup()
-          reject(err)
-        })
-    }
-    request(url)
-  })
+    throw err
+  }
 }
 
 const BIOS_BASE = 'https://raw.githubusercontent.com/copy/v86/master/bios/'
+const pkgFiles = ['libv86.js', 'v86.wasm']
 const biosFiles = ['seabios.bin', 'vgabios.bin']
+const failedAssets = []
 
-copyFromPkg('libv86.js')
-copyFromPkg('v86.wasm')
+for (const name of pkgFiles) {
+  if (!copyFromPkg(name)) {
+    failedAssets.push(name)
+  }
+}
 
 for (const name of biosFiles) {
   const dest = path.join(v86Dir, name)
@@ -112,9 +117,15 @@ for (const name of biosFiles) {
     await downloadAtomically(BIOS_BASE + name, dest)
     console.log(`[完成] ${name} (${fs.statSync(dest).size} bytes)`)
   } catch (e) {
-    console.error(`[失败] ${name}: ${e.message}`)
+    failedAssets.push(name)
+    console.error(`[失败] ${name}: ${e instanceof Error ? e.message : String(e)}`)
     console.error('        可手动从 https://github.com/copy/v86/tree/master/bios 下载后放入 public/v86/')
   }
+}
+
+if (failedAssets.length > 0) {
+  console.error(`\n[错误] 以下必备 v86 资源未准备就绪: ${failedAssets.join(', ')}`)
+  process.exit(1)
 }
 
 const iso = path.join(v86Dir, 'linux.iso')

@@ -78,10 +78,22 @@ window.__gen = async (memoryMB) => {
   emu.add_listener('serial0-output-byte', b => { window.__buf += String.fromCharCode(b) })
   await new Promise((resolve, reject) => {
     const t0 = Date.now()
+    let settled = false
+    const finish = (err) => {
+      if (settled) return
+      settled = true
+      clearInterval(iv)
+      if (err) reject(err)
+      else resolve()
+    }
+    emu.add_listener('download-error', (e) => {
+      const detail = e && typeof e === 'object' ? (e.file_name || e.url || JSON.stringify(e)) : String(e || '')
+      finish(new Error('资源加载失败: ' + (detail || 'download-error')))
+    })
     const iv = setInterval(() => {
       const clean = window.__buf.replace(/\\x1b\\[[0-9;]*[A-Za-z]/g, '')
-      if (/login:\\s*$/.test(clean)) { clearInterval(iv); resolve() }
-      if (Date.now() - t0 > 90000) { clearInterval(iv); reject(new Error('等待 login 超时')) }
+      if (/login:\\s*$/.test(clean)) { finish() }
+      if (Date.now() - t0 > 90000) { finish(new Error('等待 login 超时')) }
     }, 100)
   })
   // 自动登录 root
@@ -107,8 +119,21 @@ window.__save = async () => {
 window.__ready = true
 </script></body></html>`
 
+const publicRoot = path.resolve(ROOT, 'public')
 const server = http.createServer((req, res) => {
-  const urlPath = decodeURIComponent(req.url.split('?')[0])
+  let urlPath
+  try {
+    urlPath = decodeURIComponent((req.url || '/').split('?')[0])
+  } catch {
+    res.writeHead(400)
+    res.end('Bad Request')
+    return
+  }
+  if (!urlPath.startsWith('/')) {
+    res.writeHead(400)
+    res.end('Bad Request')
+    return
+  }
   if (urlPath === '/__gen.html') {
     res.writeHead(200, { 'Content-Type': MIME['.html'] })
     res.end(PAGE_HTML)
@@ -122,28 +147,30 @@ const server = http.createServer((req, res) => {
     })
     return
   }
-  const filePath = path.join(ROOT, 'public', urlPath)
-  if (!filePath.startsWith(path.join(ROOT, 'public'))) {
-    res.writeHead(403); res.end(); return
+  const resolved = path.resolve(publicRoot, '.' + urlPath)
+  const rel = path.relative(publicRoot, resolved)
+  if (rel.startsWith('..') || path.isAbsolute(rel)) {
+    res.writeHead(403); res.end('Forbidden'); return
   }
-  fs.readFile(filePath, (err, data) => {
+  fs.readFile(resolved, (err, data) => {
     if (err) { res.writeHead(404); res.end('not found'); return }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(filePath)] || 'application/octet-stream' })
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(resolved)] || 'application/octet-stream' })
     res.end(data)
   })
 })
 
-await new Promise(r => server.listen(PORT, r))
-console.log(`[1/4] 静态服务器就绪: http://localhost:${PORT}`)
+await new Promise(r => server.listen(PORT, '127.0.0.1', r))
+console.log(`[1/4] 静态服务器就绪: http://127.0.0.1:${PORT}`)
 console.log(`      内存 ${MEMORY_MB} MB, ISO: ${path.relative(ROOT, ISO)}`)
 
 // ---------- 启动 VM 并生成 ----------
-const browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox'] })
+let browser = null
 let exitCode = 0
 try {
+  browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox'] })
   const page = await browser.newPage()
   page.on('console', m => { if (m.type() === 'error') console.error('  [页面错误]', m.text().slice(0, 160)) })
-  await page.goto(`http://localhost:${PORT}/__gen.html`, { waitUntil: 'domcontentloaded' })
+  await page.goto(`http://127.0.0.1:${PORT}/__gen.html`, { waitUntil: 'domcontentloaded' })
   await page.waitForFunction(() => window.__ready === true, { timeout: 30000 })
 
   console.log('[2/4] 冷启动 VM 并等待 login ...')
@@ -157,7 +184,9 @@ try {
   console.log(`      原始 ${(raw.length / 1048576).toFixed(2)} MiB → zstd ${(zst.length / 1048576).toFixed(2)} MiB`)
 
   fs.mkdirSync(path.dirname(OUT), { recursive: true })
-  fs.writeFileSync(OUT, zst)
+  const tmpOut = `${OUT}.tmp`
+  fs.writeFileSync(tmpOut, zst)
+  fs.renameSync(tmpOut, OUT)
   console.log(`[4/4] 已写入: ${path.relative(ROOT, OUT)}`)
   console.log('\n完成。请同步更新 src/config/vmProfiles.ts 中的 snapshotPath: "v86/' + path.basename(OUT) + '"')
   console.log('注意：文件名中的版本号在换镜像/改内存/升级 v86 时必须递增。')
@@ -165,7 +194,7 @@ try {
   console.error('[失败]', e.message)
   exitCode = 1
 } finally {
-  await browser.close()
+  await browser?.close()
   server.close()
 }
 process.exit(exitCode)

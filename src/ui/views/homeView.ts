@@ -24,6 +24,7 @@ export class HomeView {
   private diffFilter: DifficultyFilter = 'all'
   private unsubStorage: (() => void) | null = null
   private mounted = false
+  private loadSeq = 0
 
   constructor(
     private router: HashRouter,
@@ -108,6 +109,7 @@ export class HomeView {
   }
 
   async mount(container: HTMLElement): Promise<void> {
+    const seq = ++this.loadSeq
     container.innerHTML = ''
     container.appendChild(this.root)
     this.mounted = true
@@ -116,17 +118,17 @@ export class HomeView {
       this.root.innerHTML = `<div class="page-loading">正在加载课程目录…</div>`
       try {
         const loaded = await courseRepository.getCourses()
-        if (!this.mounted) return
+        if (!this.mounted || seq !== this.loadSeq) return
         this.courses = loaded
       } catch (err) {
-        if (!this.mounted) return
+        if (!this.mounted || seq !== this.loadSeq) return
         const msg = err instanceof Error ? err.message : String(err)
         this.root.innerHTML = `<div class="error-panel">课程目录加载失败：${escapeHtml(msg)}。请确认通过 <code>pnpm run dev</code> 启动本地服务。</div>`
         return
       }
     }
 
-    if (!this.mounted) return
+    if (!this.mounted || seq !== this.loadSeq) return
     this.unsubStorage?.()
     this.unsubStorage = this.storage.subscribe(() => {
       if (this.mounted && this.root.isConnected) this.renderDynamicArea()

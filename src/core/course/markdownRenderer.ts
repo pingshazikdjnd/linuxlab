@@ -13,6 +13,33 @@ export interface RenderedStepContent {
 
 const EXEC_FENCE_RE = /```([a-zA-Z0-9_-]*)\r?\n((?:(?!```)[\s\S])*?)```\{\{exec\}\}/g
 const EXEC_INLINE_RE = /`([^`\r\n]+)`\{\{exec\}\}/g
+const FENCE_TOKEN_RE =
+  /(^|\n)(~~~[^\n]*\n(?:[\s\S]*?\n)?~~~[ \t]*(?=\n|$)|```[a-zA-Z0-9_-]*\n(?:(?!```)[\s\S])*?```\{\{exec\}\}|```[^\n]*\n(?:(?!```)[\s\S])*?```[ \t]*(?=\n|$))/g
+
+function maskPlainCodeFences(
+  markdown: string,
+  nonce: string,
+): { masked: string; restore: (text: string) => string } {
+  const rawFences = new Map<string, string>()
+  let seq = 0
+
+  const masked = markdown.replace(FENCE_TOKEN_RE, (full, prefix: string, block: string) => {
+    if (block.startsWith('```') && block.endsWith('{{exec}}')) {
+      return full
+    }
+    const key = `@@LLB_RAWFENCE_${nonce}_${++seq}@@`
+    rawFences.set(key, block)
+    return `${prefix}${key}`
+  })
+
+  const restore = (text: string): string => {
+    if (rawFences.size === 0) return text
+    const restoreRe = new RegExp(`@@LLB_RAWFENCE_${nonce}_\\d+@@`, 'g')
+    return text.replace(restoreRe, (key) => rawFences.get(key) ?? key)
+  }
+
+  return { masked, restore }
+}
 
 const ALLOWED_TAGS = new Set([
   'A',
@@ -187,14 +214,16 @@ function enhanceCallouts(html: string): string {
 
 export function extractExecCommands(markdown: string): string[] {
   const cmds: string[] = []
+  const nonce = Math.random().toString(36).slice(2, 10)
+  const { masked } = maskPlainCodeFences(markdown.replace(/\r\n/g, '\n'), nonce)
   let m: RegExpExecArray | null
   const fenceRe = new RegExp(EXEC_FENCE_RE.source, 'g')
-  while ((m = fenceRe.exec(markdown)) !== null) {
+  while ((m = fenceRe.exec(masked)) !== null) {
     const text = m[2].trim()
     if (text) cmds.push(text)
   }
   const inlineRe = new RegExp(EXEC_INLINE_RE.source, 'g')
-  while ((m = inlineRe.exec(markdown)) !== null) {
+  while ((m = inlineRe.exec(masked)) !== null) {
     const text = m[1].trim()
     if (text) cmds.push(text)
   }
@@ -216,7 +245,9 @@ export function renderStepMarkdown(
     return key
   }
 
-  let processed = markdown.replace(/\r\n/g, '\n')
+  const normalized = markdown.replace(/\r\n/g, '\n')
+  const { masked, restore } = maskPlainCodeFences(normalized, nonce)
+  let processed = masked
 
   // 1. 替换多行 {{exec}} 代码块（内容经 escapeHtml + encodeDataAttr 构造，安全隔离）
   processed = processed.replace(EXEC_FENCE_RE, (_match, lang: string, rawCode: string) => {
@@ -254,6 +285,9 @@ export function renderStepMarkdown(
     const inlineHtml = `<button type="button" class="exec-inline" data-action="${action}" data-cmd="${encoded}" title="${title}"><code>${escapeHtml(code)}</code></button>`
     return createPlaceholder(inlineHtml, 'I')
   })
+
+  // 还原普通围栏代码块交给 markedInstance 正常渲染
+  processed = restore(processed)
 
   // 3. 使用独立 Marked 实例将普通代码块也转为安全占位符，避免被正文 DOM 清洗误伤 data-action / 代码正文
   const markedInstance = new Marked({

@@ -37,6 +37,21 @@ function createDefaultState(): PersistedState {
   }
 }
 
+function isPlainObject(val: unknown): val is Record<string, unknown> {
+  return typeof val === 'object' && val !== null && !Array.isArray(val)
+}
+
+function normalizeStepIndices(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return []
+  const valid = new Set<number>()
+  for (const item of raw) {
+    if (typeof item === 'number' && Number.isInteger(item) && item >= 0) {
+      valid.add(item)
+    }
+  }
+  return Array.from(valid).sort((a, b) => a - b)
+}
+
 type ChangeListener = (state: PersistedState) => void
 
 export class AppStorage {
@@ -51,21 +66,77 @@ export class AppStorage {
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY)
       if (!raw) return createDefaultState()
-      const parsed = JSON.parse(raw) as Partial<PersistedState>
-      if (parsed.version !== 2) return createDefaultState()
+      const parsed = JSON.parse(raw) as unknown
+      if (!isPlainObject(parsed) || parsed.version !== 2) return createDefaultState()
+
+      const completedSteps: Record<string, number[]> = {}
+      if (isPlainObject(parsed.completedSteps)) {
+        for (const [key, val] of Object.entries(parsed.completedSteps)) {
+          if (!key) continue
+          const steps = normalizeStepIndices(val)
+          if (steps.length > 0) {
+            completedSteps[key] = steps
+          }
+        }
+      }
+
+      const completedScenariosSet = new Set<string>()
+      if (Array.isArray(parsed.completedScenarios)) {
+        for (const item of parsed.completedScenarios) {
+          if (typeof item === 'string' && item.trim().length > 0) {
+            completedScenariosSet.add(item)
+          }
+        }
+      }
+
+      let lastVisited: LastVisited | null = null
+      if (isPlainObject(parsed.lastVisited)) {
+        const lv = parsed.lastVisited
+        if (
+          typeof lv.courseId === 'string' &&
+          lv.courseId.trim().length > 0 &&
+          typeof lv.scenarioId === 'string' &&
+          lv.scenarioId.trim().length > 0 &&
+          typeof lv.stepIndex === 'number' &&
+          Number.isInteger(lv.stepIndex) &&
+          lv.stepIndex >= 0 &&
+          typeof lv.updatedAt === 'number' &&
+          Number.isFinite(lv.updatedAt)
+        ) {
+          lastVisited = {
+            courseId: lv.courseId,
+            scenarioId: lv.scenarioId,
+            stepIndex: lv.stepIndex,
+            updatedAt: lv.updatedAt,
+          }
+        }
+      }
+
+      const rawPrefs = isPlainObject(parsed.preferences) ? parsed.preferences : {}
+      const rawFont = rawPrefs.terminalFontSize
+      const terminalFontSize =
+        typeof rawFont === 'number' && Number.isFinite(rawFont)
+          ? Math.max(12, Math.min(20, Math.round(rawFont)))
+          : DEFAULT_PREFERENCES.terminalFontSize
+      const rawRatio = rawPrefs.splitRatio
+      const splitRatio =
+        typeof rawRatio === 'number' && Number.isFinite(rawRatio)
+          ? Math.max(0.28, Math.min(0.72, rawRatio))
+          : DEFAULT_PREFERENCES.splitRatio
+      const allowQuickSend =
+        rawPrefs.allowQuickSend !== undefined
+          ? Boolean(rawPrefs.allowQuickSend)
+          : DEFAULT_PREFERENCES.allowQuickSend
+
       return {
         version: 2,
-        completedSteps:
-          parsed.completedSteps && typeof parsed.completedSteps === 'object'
-            ? parsed.completedSteps
-            : {},
-        completedScenarios: Array.isArray(parsed.completedScenarios)
-          ? parsed.completedScenarios
-          : [],
-        lastVisited: parsed.lastVisited ?? null,
+        completedSteps,
+        completedScenarios: Array.from(completedScenariosSet),
+        lastVisited,
         preferences: {
-          ...DEFAULT_PREFERENCES,
-          ...(parsed.preferences ?? {}),
+          terminalFontSize,
+          allowQuickSend,
+          splitRatio,
         },
       }
     } catch {
@@ -121,12 +192,16 @@ export class AppStorage {
   }
 
   markStepCompleted(scenarioId: string, stepIndex: number, totalSteps: number): void {
+    if (!Number.isInteger(stepIndex) || stepIndex < 0) return
     const existing = new Set(this.getCompletedSteps(scenarioId))
     existing.add(stepIndex)
     const sorted = Array.from(existing).sort((a, b) => a - b)
 
+    const validCompletedCount =
+      totalSteps > 0 ? sorted.filter((i) => i >= 0 && i < totalSteps).length : 0
+
     const completedScenarios = new Set(this.state.completedScenarios)
-    if (totalSteps > 0 && sorted.length >= totalSteps) {
+    if (totalSteps > 0 && validCompletedCount >= totalSteps) {
       completedScenarios.add(scenarioId)
     }
 

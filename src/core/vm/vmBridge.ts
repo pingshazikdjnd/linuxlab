@@ -115,7 +115,7 @@ export interface SetupPhases {
 export function buildSetupPhases(script: string, token: string): SetupPhases {
   const normalized = script.replace(/\r\n/g, '\n').trim()
   return {
-    muteCmd: 'stty -echo 2>/dev/null\n',
+    muteCmd: '\x15stty -echo 2>/dev/null\n',
     bodyCmd: `${normalized}\ncd /root\n`,
     unmuteCmd: 'stty echo 2>/dev/null\n',
     sentinelCmd: `printf '\\n__LLB_SETUP_%s__\\n' '${token}'\n`,
@@ -132,14 +132,15 @@ export function buildSttyPayload(rows: number, cols: number, token: string): str
   // 不改变当前工作目录，仅同步 TTY 行列尺寸
   const safeRows = Math.max(12, Math.min(200, Math.floor(rows)))
   const safeCols = Math.max(40, Math.min(300, Math.floor(cols)))
-  return `stty rows ${safeRows} cols ${safeCols} 2>/dev/null; printf '\\n__LLB_STTY_%s__\\n' '${token}'\n`
+  return `\x15stty rows ${safeRows} cols ${safeCols} 2>/dev/null; printf '\\n__LLB_STTY_%s__\\n' '${token}'\n`
 }
 
 export function buildVerifyPayload(shellCommand: string, token: string): string {
   // 拆分的 printf 保证回显文本中绝对不包含 __LLB_V_${token}:PASS:${token}__ 或 :FAIL:
   // 使用换行包裹子 shell，防止校验脚本末行含 # 注释吞掉闭合 ) 导致 ash 卡在续行提示符
+  // 将子 shell 从 && 左侧移出，避免 POSIX / BusyBox ash 强制禁用脚本内 set -e
   const normalized = shellCommand.replace(/\r\n/g, '\n').trim()
-  return `printf '\\n__LLB_V_%s:' '${token}'; (\n${normalized}\n) >/dev/null 2>&1 && printf 'PASS' || printf 'FAIL'; printf ':%s__\\n' '${token}'\n`
+  return `\x15printf '\\n__LLB_V_%s:' '${token}'; (\n${normalized}\n) >/dev/null 2>&1; [ $? -eq 0 ] && printf 'PASS' || printf 'FAIL'; printf ':%s__\\n' '${token}'\n`
 }
 
 export function parseVerifyOutput(output: string, token: string): 'pass' | 'fail' | null {
@@ -154,6 +155,7 @@ export function parseVerifyOutput(output: string, token: string): 'pass' | 'fail
 export class VmBridge {
   private seq = 0
   private readonly vm: VmEngine
+  private readonly textEncoder = new TextEncoder()
   readonly tracker = new CommandInputTracker()
 
   constructor(vm: VmEngine) {
@@ -162,14 +164,15 @@ export class VmBridge {
 
   async sendChunked(payload: string, signal?: { cancelled: boolean }): Promise<void> {
     if (signal?.cancelled) return
-    if (payload.length <= 64) {
-      this.vm.sendText(payload)
+    const bytes = this.textEncoder.encode(payload)
+    if (bytes.byteLength <= 64) {
+      this.vm.sendBytes(bytes)
       return
     }
     const CHUNK_SIZE = 48
-    for (let offset = 0; offset < payload.length; offset += CHUNK_SIZE) {
+    for (let offset = 0; offset < bytes.byteLength; offset += CHUNK_SIZE) {
       if (signal?.cancelled) return
-      this.vm.sendText(payload.slice(offset, offset + CHUNK_SIZE))
+      this.vm.sendBytes(bytes.subarray(offset, offset + CHUNK_SIZE))
       await new Promise((r) => window.setTimeout(r, 6))
     }
   }
@@ -186,7 +189,9 @@ export class VmBridge {
       const signal = { cancelled: false }
       let buffer = ''
       let matched = false
+      let timedOut = false
       let finished = false
+      let settleTimer: number | undefined
 
       return new Promise<boolean>((resolve) => {
         const settle = (ok: boolean) => {
@@ -194,27 +199,33 @@ export class VmBridge {
           finished = true
           signal.cancelled = true
           window.clearTimeout(timer)
+          if (settleTimer !== undefined) window.clearTimeout(settleTimer)
           this.vm.setCaptureListener(null)
           resolve(ok)
         }
 
         const timer = window.setTimeout(() => {
+          if (finished || matched || timedOut) return
+          timedOut = true
           signal.cancelled = true
-          if (restoreEchoOnTimeout && this.vm.isReady()) {
-            this.vm.sendText('\nstty echo 2>/dev/null\n')
+          if (this.vm.isReady()) {
+            this.vm.sendText('\x03')
+            if (restoreEchoOnTimeout) {
+              this.vm.sendText('\nstty echo 2>/dev/null\n')
+            }
           }
-          settle(false)
+          settleTimer = window.setTimeout(() => settle(false), 40)
         }, timeoutMs)
 
         this.vm.setCaptureListener((byte) => {
-          if (matched || finished) return
+          if (matched || finished || timedOut) return
           buffer += decoder.decode(new Uint8Array([byte]), { stream: true })
           if (buffer.length > 16384) buffer = buffer.slice(-4096)
           if (buffer.includes(expectedMarker)) {
             matched = true
             window.clearTimeout(timer)
             // 等 40ms 吸收随后的 shell 提示符后再解除静默（受 matched 护栏保护，仅调度一次）
-            window.setTimeout(() => settle(true), 40)
+            settleTimer = window.setTimeout(() => settle(true), 40)
           }
         })
 
@@ -278,7 +289,9 @@ export class VmBridge {
       const signal = { cancelled: false }
       let buffer = ''
       let matched = false
+      let timedOut = false
       let finished = false
+      let settleTimer: number | undefined
 
       return new Promise<ShellProbeResult>((resolve) => {
         const settle = (res: ShellProbeResult) => {
@@ -286,27 +299,38 @@ export class VmBridge {
           finished = true
           signal.cancelled = true
           window.clearTimeout(timer)
+          if (settleTimer !== undefined) window.clearTimeout(settleTimer)
           this.vm.setCaptureListener(null)
           resolve(res)
         }
 
         const timer = window.setTimeout(() => {
-          settle({
-            status: 'timeout',
-            detail:
-              '终端当前正忙（可能停留在 vi / top / less 或未闭合引号中），请先退出到命令行提示符后再点击验证。',
-          })
+          if (finished || matched || timedOut) return
+          timedOut = true
+          signal.cancelled = true
+          if (this.vm.isReady()) {
+            this.vm.sendText('\x03')
+          }
+          settleTimer = window.setTimeout(
+            () =>
+              settle({
+                status: 'timeout',
+                detail:
+                  '终端当前正忙（可能停留在 vi / top / less 或未闭合引号中），请先退出到命令行提示符后再点击验证。',
+              }),
+            40,
+          )
         }, timeoutMs)
 
         this.vm.setCaptureListener((byte) => {
-          if (matched || finished) return
+          if (matched || finished || timedOut) return
           buffer += decoder.decode(new Uint8Array([byte]), { stream: true })
           if (buffer.length > 16384) buffer = buffer.slice(-4096)
           const parsed = parseVerifyOutput(buffer, token)
           if (parsed) {
             matched = true
             window.clearTimeout(timer)
-            window.setTimeout(() => settle({ status: parsed }), 50)
+            settleTimer = window.setTimeout(() => settle({ status: parsed }), 50)
           }
         })
 

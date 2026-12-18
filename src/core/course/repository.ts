@@ -82,19 +82,26 @@ export class CourseRepository {
     return undefined
   }
 
-  private async fetchTextAsset(relativePath: string): Promise<string | undefined> {
-    if (this.scriptCache.has(relativePath)) {
-      return this.scriptCache.get(relativePath)
+  private assertNotHtmlResponse(res: Response, relativePath: string): void {
+    const contentType = res.headers?.get?.('content-type')?.toLowerCase() ?? ''
+    if (contentType.includes('text/html')) {
+      throw new Error(`资源返回了异常 HTML 页面（${relativePath}）`)
     }
-    try {
-      const res = await fetch(resolveAssetUrl(relativePath))
-      if (!res.ok) return undefined
-      const text = await res.text()
-      this.scriptCache.set(relativePath, text)
-      return text
-    } catch {
-      return undefined
+  }
+
+  private async fetchTextAsset(relativePath: string): Promise<string> {
+    const cached = this.scriptCache.get(relativePath)
+    if (cached !== undefined) {
+      return cached
     }
+    const res = await fetch(resolveAssetUrl(relativePath))
+    if (!res.ok) {
+      throw new Error(`加载关卡脚本失败（${relativePath}，HTTP ${res.status}）`)
+    }
+    this.assertNotHtmlResponse(res, relativePath)
+    const text = await res.text()
+    this.scriptCache.set(relativePath, text)
+    return text
   }
 
   async getScenario(scenarioId: string): Promise<LoadedScenario> {
@@ -107,6 +114,7 @@ export class CourseRepository {
     if (!res.ok) {
       throw new Error(`加载关卡配置失败（${scenarioId}，HTTP ${res.status}）`)
     }
+    this.assertNotHtmlResponse(res, `${base}/index.json`)
     const raw = (await res.json()) as RawScenarioIndex
     const details = raw.details ?? {}
 
@@ -116,7 +124,7 @@ export class CourseRepository {
     if (!setupScript && setupPath) {
       assertSafeRelativeAssetPath(setupPath)
       const loaded = await this.fetchTextAsset(`${base}/${setupPath}`)
-      if (loaded?.trim()) setupScript = loaded.trim()
+      if (loaded.trim()) setupScript = loaded.trim()
     }
 
     const steps: ScenarioStep[] = []
@@ -177,12 +185,13 @@ export class CourseRepository {
     if (!res.ok) {
       throw new Error(`加载步骤内容失败（${textPath}，HTTP ${res.status}）`)
     }
+    this.assertNotHtmlResponse(res, `courses/${key}`)
     const content = await res.text()
     this.markdownCache.set(key, content)
     return content
   }
 
-  async getVerifyScript(scenarioId: string, scriptPath: string): Promise<string | undefined> {
+  async getVerifyScript(scenarioId: string, scriptPath: string): Promise<string> {
     assertSafeScenarioId(scenarioId)
     assertSafeRelativeAssetPath(scriptPath)
     return this.fetchTextAsset(`courses/${scenarioId}/${scriptPath}`)

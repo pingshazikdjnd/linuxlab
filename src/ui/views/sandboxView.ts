@@ -98,7 +98,8 @@ export class SandboxView {
   private progressBar: HTMLDivElement
   private unsubscribeVm: (() => void) | null = null
   private mounted = false
-  private isBusy = false
+  private actionSeq = 0
+  private activeActionToken: number | null = null
   private loadSeq = 0
 
   constructor(
@@ -159,17 +160,21 @@ export class SandboxView {
       const target = e.target as HTMLElement
       const presetBtn = target.closest<HTMLElement>('[data-preset]')
       if (presetBtn) {
-        if (this.isBusy) return
+        if (this.activeActionToken !== null) return
         const preset = SANDBOX_PRESETS.find((p) => p.id === presetBtn.dataset.preset)
         if (!preset) return
-        if (!this.vm.isReady()) {
-          showToast('虚拟机正在启动，请稍候…', 'warn')
+        if (!this.vm.isReady() || this.vm.isBusy()) {
+          showToast('虚拟机正在启动或执行任务中，请稍候…', 'warn')
           return
         }
         const seq = this.loadSeq
-        this.isBusy = true
+        const myToken = ++this.actionSeq
+        this.activeActionToken = myToken
         try {
           showToast(`正在准备「${preset.label}」…`, 'info', 1500)
+          if (this.vm.getActiveContextId() !== 'sandbox') {
+            this.vm.setActiveContextId(null)
+          }
           const ok = await this.bridge.runSetup(preset.setup)
           if (!this.mounted || seq !== this.loadSeq) return
           if (ok) {
@@ -179,6 +184,7 @@ export class SandboxView {
             this.terminal.focus()
             showToast(`已载入${preset.label}`, 'success')
           } else {
+            this.vm.setActiveContextId(null)
             showToast('预置环境超时，请确保终端位于命令提示符后重试', 'warn')
           }
         } catch (err) {
@@ -186,7 +192,9 @@ export class SandboxView {
           const msg = err instanceof Error ? err.message : String(err)
           showToast(`载入预设失败：${msg}`, 'error', 2400)
         } finally {
-          this.isBusy = false
+          if (this.activeActionToken === myToken) {
+            this.activeActionToken = null
+          }
         }
         return
       }
@@ -218,14 +226,19 @@ export class SandboxView {
         this.terminal.clearScreen()
         this.terminal.focus()
       } else if (action === 'reset-vm') {
-        if (this.isBusy) return
+        if (this.activeActionToken !== null) return
+        if (this.vm.isBusy() && this.vm.isReady()) {
+          showToast('虚拟机仍在执行任务中，请稍候…', 'warn')
+          return
+        }
         const vmKind = this.vm.getStatus().kind
         if (vmKind === 'loading' || vmKind === 'booting' || vmKind === 'resetting') {
           showToast('虚拟机仍在启动或重置中，请稍候…', 'warn')
           return
         }
         const seq = this.loadSeq
-        this.isBusy = true
+        const myToken = ++this.actionSeq
+        this.activeActionToken = myToken
         try {
           this.terminal.resetDisplay()
           const ok = await this.vm.reset()
@@ -247,7 +260,9 @@ export class SandboxView {
           this.terminal.writeln(`\r\n\x1b[31m[重置失败] ${msg}\x1b[0m`)
           showToast('环境重置失败，可再次重试或使用 ?fresh=1 冷启动', 'error', 2800)
         } finally {
-          this.isBusy = false
+          if (this.activeActionToken === myToken) {
+            this.activeActionToken = null
+          }
         }
       } else if (action === 'open-cheatsheet') {
         this.drawer.open()
@@ -272,6 +287,7 @@ export class SandboxView {
     container.innerHTML = ''
     container.appendChild(this.root)
     this.mounted = true
+    this.activeActionToken = null
 
     this.terminal.mount(this.terminalSlot)
     this.unsubscribeVm?.()
@@ -315,6 +331,7 @@ export class SandboxView {
 
   unmount(): void {
     this.mounted = false
+    this.terminal.unmount()
     this.unsubscribeVm?.()
     this.unsubscribeVm = null
   }

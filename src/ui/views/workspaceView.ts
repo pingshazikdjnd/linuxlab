@@ -31,10 +31,16 @@ export class WorkspaceView {
   private currentExecCommands: string[] = []
   private lastVerifyResult: VerificationResult | null = null
   private terminalVisible = true
-  private isVerifying = false
-  private isResetting = false
+  private verifyRunSeq = 0
+  private activeVerifyToken: number | null = null
+  private verifyingStepKey: string | null = null
+  private resetRunSeq = 0
+  private activeResetToken: number | null = null
+  private prepareTask: { seq: number; promise: Promise<void> } | null = null
+  private isStepLoading = false
   private loadSeq = 0
   private stepRenderSeq = 0
+  private pauseTimer: number | undefined
   private unsubscribeVm: (() => void) | null = null
   private mounted = false
 
@@ -183,6 +189,9 @@ export class WorkspaceView {
             const needsPrepare = targetContext !== this.vm.getActiveContextId()
             await this.ensureTerminalAndVmReady(needsPrepare, seq)
             if (!this.mounted || seq !== this.loadSeq) return
+          } else if (this.prepareTask && this.prepareTask.seq === seq) {
+            await this.prepareTask.promise
+            if (!this.mounted || seq !== this.loadSeq) return
           }
           if (!this.vm.isReady()) {
             showToast('虚拟机正在启动，请稍候 1 秒后再试', 'warn')
@@ -219,9 +228,10 @@ export class WorkspaceView {
         case 'toggle-terminal':
           this.setTerminalVisible(!this.terminalVisible)
           if (this.terminalVisible) {
+            const seq = this.loadSeq
             const targetContext = this.currentScenario ? `scenario:${this.currentScenario.id}` : null
             const needsPrepare = targetContext !== this.vm.getActiveContextId()
-            await this.ensureTerminalAndVmReady(needsPrepare, this.loadSeq)
+            await this.ensureTerminalAndVmReady(needsPrepare, seq)
           }
           break
         case 'prev-step':
@@ -329,9 +339,20 @@ export class WorkspaceView {
     this.rightPane.classList.toggle('hidden', !visible)
     this.resizerEl.classList.toggle('hidden', !visible)
     this.toggleTerminalBtn.textContent = visible ? '隐藏终端' : '打开终端实验'
+    if (this.pauseTimer !== undefined) {
+      window.clearTimeout(this.pauseTimer)
+      this.pauseTimer = undefined
+    }
     if (visible) {
       this.applySplitRatio(this.storage.getPreferences().splitRatio)
       window.requestAnimationFrame(() => this.terminal.fit())
+    } else if (this.vm.hasEmulator()) {
+      this.pauseTimer = window.setTimeout(() => {
+        this.pauseTimer = undefined
+        if (!this.terminalVisible && this.vm.hasEmulator()) {
+          void this.vm.pause()
+        }
+      }, 1500)
     }
   }
 
@@ -371,7 +392,11 @@ export class WorkspaceView {
     this.currentExecCommands = []
     this.currentStepIndex = 0
     this.lastVerifyResult = null
-    this.isVerifying = false
+    this.activeVerifyToken = null
+    this.verifyingStepKey = null
+    this.activeResetToken = null
+    this.prepareTask = null
+    this.isStepLoading = false
 
     this.titleEl.textContent = '正在加载关卡…'
     this.stepHeadingEl.textContent = '正在加载…'
@@ -431,11 +456,31 @@ export class WorkspaceView {
 
   unmount(): void {
     this.mounted = false
+    if (this.pauseTimer !== undefined) {
+      window.clearTimeout(this.pauseTimer)
+      this.pauseTimer = undefined
+    }
+    this.terminal.unmount()
     this.unsubscribeVm?.()
     this.unsubscribeVm = null
   }
 
   private async ensureTerminalAndVmReady(forceResetAndSetup: boolean, seq: number): Promise<void> {
+    if (!this.mounted || seq !== this.loadSeq) return
+    if (this.prepareTask && this.prepareTask.seq === seq) {
+      return this.prepareTask.promise
+    }
+
+    const taskPromise = this.runPrepareTerminalAndVm(forceResetAndSetup, seq).finally(() => {
+      if (this.prepareTask?.promise === taskPromise) {
+        this.prepareTask = null
+      }
+    })
+    this.prepareTask = { seq, promise: taskPromise }
+    return taskPromise
+  }
+
+  private async runPrepareTerminalAndVm(forceResetAndSetup: boolean, seq: number): Promise<void> {
     if (!this.mounted || seq !== this.loadSeq) return
     this.terminal.mount(this.terminalSlot)
 
@@ -462,6 +507,10 @@ export class WorkspaceView {
       }
 
       if (!hadEmulator || forceResetAndSetup) {
+        const targetContext = scenario ? `scenario:${scenario.id}` : null
+        if (this.vm.getActiveContextId() !== targetContext) {
+          this.vm.setActiveContextId(null)
+        }
         this.bridge.tracker.clear()
         this.terminal.fit()
         const { rows, cols } = this.terminal.getDimensions()
@@ -476,7 +525,9 @@ export class WorkspaceView {
         }
         const setupOk = await this.bridge.runSetup(initCmd)
         if (!this.mounted || seq !== this.loadSeq) return
-        this.renderVmStatus({ kind: 'ready', message: 'Linux 终端已就绪', progress: 100 })
+        if (this.vm.isReady()) {
+          this.renderVmStatus({ kind: 'ready', message: 'Linux 终端已就绪', progress: 100 })
+        }
 
         if (!setupOk) {
           this.vm.setActiveContextId(null)
@@ -507,7 +558,11 @@ export class WorkspaceView {
   }
 
   private async handleResetEnvironment(): Promise<void> {
-    if (!this.currentScenario || this.isResetting) return
+    if (!this.currentScenario || this.activeResetToken !== null) return
+    if (this.prepareTask !== null || this.vm.isBusy()) {
+      showToast('虚拟机仍在启动或执行任务中，请稍候…', 'warn')
+      return
+    }
     const vmKind = this.vm.getStatus().kind
     if (vmKind === 'loading' || vmKind === 'booting' || vmKind === 'resetting') {
       showToast('虚拟机仍在启动或重置中，请稍候…', 'warn')
@@ -515,7 +570,8 @@ export class WorkspaceView {
     }
     const seq = this.loadSeq
     const targetScenario = this.currentScenario
-    this.isResetting = true
+    const myToken = ++this.resetRunSeq
+    this.activeResetToken = myToken
     try {
       this.terminal.mount(this.terminalSlot)
       this.terminal.resetDisplay()
@@ -552,7 +608,9 @@ export class WorkspaceView {
       this.terminal.writeln(`\r\n\x1b[31m[重置失败] ${msg}\x1b[0m`)
       showToast('虚拟机重置失败，可再次点击「↺ 重置」或使用 ?fresh=1 冷启动', 'error', 2800)
     } finally {
-      this.isResetting = false
+      if (this.activeResetToken === myToken) {
+        this.activeResetToken = null
+      }
     }
   }
 
@@ -560,6 +618,7 @@ export class WorkspaceView {
     if (!this.currentScenario) return
     if (index < 0 || index >= this.currentScenario.steps.length) return
     this.currentStepIndex = index
+    this.currentExecCommands = []
     this.lastVerifyResult = null
     if (this.currentCourse) {
       this.storage.recordVisit(this.currentCourse.id, this.currentScenario.id, index)
@@ -585,6 +644,7 @@ export class WorkspaceView {
     if (!step) return
     const renderSeq = ++this.stepRenderSeq
     const mountSeq = this.loadSeq
+    this.isStepLoading = true
 
     this.renderStepper()
 
@@ -608,8 +668,13 @@ export class WorkspaceView {
       const msg = err instanceof Error ? err.message : String(err)
       this.markdownEl.innerHTML = `<div class="error-panel">加载步骤内容失败：${escapeHtml(msg)}</div>`
       this.currentExecCommands = []
+    } finally {
+      if (renderSeq === this.stepRenderSeq) {
+        this.isStepLoading = false
+      }
     }
 
+    if (!this.mounted || mountSeq !== this.loadSeq || renderSeq !== this.stepRenderSeq) return
     this.renderVerifyCard()
     this.updateFooterButtons()
 
@@ -654,6 +719,10 @@ export class WorkspaceView {
     return step.check ?? deriveFallbackCheck(this.currentExecCommands)
   }
 
+  private getStepKey(scenarioId: string, stepIndex: number): string {
+    return `${scenarioId}:${stepIndex}`
+  }
+
   private renderVerifyCard(): void {
     const scenario = this.currentScenario
     const summary = this.currentSummary
@@ -661,6 +730,9 @@ export class WorkspaceView {
 
     const stepDone = this.storage.isStepCompleted(scenario.id, this.currentStepIndex)
     const check = this.resolveCurrentCheck()
+    const isCurrentStepVerifying =
+      this.activeVerifyToken !== null &&
+      this.verifyingStepKey === this.getStepKey(scenario.id, this.currentStepIndex)
 
     if (summary.mode === 'reading' || !check) {
       this.verifyCardEl.innerHTML = `
@@ -698,8 +770,8 @@ export class WorkspaceView {
           <p class="verify-desc">${escapeHtml(check.description)}</p>
         </div>
         <div class="verify-actions">
-          <button type="button" class="btn-primary" data-action="verify-step" ${this.isVerifying ? 'disabled' : ''}>
-            ${this.isVerifying ? '正在检测 VM 状态…' : stepDone ? '重新验证' : '验证本步'}
+          <button type="button" class="btn-primary" data-action="verify-step" ${isCurrentStepVerifying ? 'disabled' : ''}>
+            ${isCurrentStepVerifying ? '正在检测 VM 状态…' : stepDone ? '重新验证' : '验证本步'}
           </button>
           ${
             !stepDone
@@ -713,7 +785,7 @@ export class WorkspaceView {
   }
 
   private async handleVerifyStep(): Promise<void> {
-    if (!this.currentScenario || this.isVerifying) return
+    if (!this.currentScenario || this.activeVerifyToken !== null || this.isStepLoading) return
     const check = this.resolveCurrentCheck()
     if (!check) return
 
@@ -721,8 +793,10 @@ export class WorkspaceView {
     const targetStepIndex = this.currentStepIndex
     const targetTotalSteps = this.currentScenario.steps.length
     const mountSeq = this.loadSeq
+    const myToken = ++this.verifyRunSeq
 
-    this.isVerifying = true
+    this.activeVerifyToken = myToken
+    this.verifyingStepKey = this.getStepKey(targetScenarioId, targetStepIndex)
     this.renderVerifyCard()
 
     try {
@@ -730,6 +804,9 @@ export class WorkspaceView {
         this.setTerminalVisible(true)
         const needsPrepare = this.vm.getActiveContextId() !== `scenario:${targetScenarioId}`
         await this.ensureTerminalAndVmReady(needsPrepare, mountSeq)
+        if (!this.mounted || mountSeq !== this.loadSeq) return
+      } else if (this.prepareTask && this.prepareTask.seq === mountSeq) {
+        await this.prepareTask.promise
         if (!this.mounted || mountSeq !== this.loadSeq) return
       }
 
@@ -758,13 +835,11 @@ export class WorkspaceView {
       const msg = err instanceof Error ? err.message : String(err)
       showToast(`验收过程出错：${msg}`, 'error', 2400)
     } finally {
-      this.isVerifying = false
-      if (
-        this.mounted &&
-        mountSeq === this.loadSeq &&
-        this.currentScenario?.id === targetScenarioId &&
-        this.currentStepIndex === targetStepIndex
-      ) {
+      if (this.activeVerifyToken === myToken) {
+        this.activeVerifyToken = null
+        this.verifyingStepKey = null
+      }
+      if (this.mounted && mountSeq === this.loadSeq) {
         this.renderVerifyCard()
       }
     }
@@ -812,7 +887,7 @@ export class WorkspaceView {
 
   private async handleNextAction(): Promise<void> {
     const scenario = this.currentScenario
-    if (!scenario) return
+    if (!scenario || this.isStepLoading) return
     const isLast = this.currentStepIndex >= scenario.steps.length - 1
     // 对无实操校验的辅助页（如 intro 导读 / finish 总结）翻页时自动记为已完成，避免阻塞整关通关
     if (this.currentSummary?.mode !== 'reading' && !this.resolveCurrentCheck()) {

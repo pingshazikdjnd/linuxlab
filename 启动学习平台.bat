@@ -36,6 +36,21 @@ if not exist "node_modules\.bin\vite.cmd" (
     )
 )
 
+set "NEED_V86_PREPARE=0"
+if not exist "public\v86\v86.wasm" set "NEED_V86_PREPARE=1"
+if not exist "public\v86\seabios.bin" set "NEED_V86_PREPARE=1"
+if not exist "public\v86\vgabios.bin" set "NEED_V86_PREPARE=1"
+if "%NEED_V86_PREPARE%"=="1" (
+    echo [提示] 检测到 public\v86 缺少虚拟机运行时资源，正在自动准备...
+    call pnpm run prepare:v86
+    if errorlevel 1 (
+        echo.
+        echo [错误] 虚拟机运行时资源准备失败，请检查网络或按提示手动补齐 public\v86 资源后重试。
+        pause
+        exit /b 1
+    )
+)
+
 echo [提示] 正在启动 LinuxLab 本地虚拟化实战引擎，并由 Vite 自动打开浏览器...
 echo.
 echo ===================================================
