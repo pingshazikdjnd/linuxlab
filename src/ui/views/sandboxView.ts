@@ -294,6 +294,9 @@ export class SandboxView {
       this.progressBar.style.width = '100%'
       this.progressBar.style.opacity = '0'
     }
+    if (ev.notice) {
+      this.terminal.writeln(`\x1b[33m[提示]\x1b[0m ${ev.notice}`)
+    }
   }
 
   async mount(container: HTMLElement): Promise<void> {
@@ -340,7 +343,9 @@ export class SandboxView {
       if (!this.mounted || seq !== this.loadSeq) return
       const msg = err instanceof Error ? err.message : String(err)
       this.terminal.writeln(`\r\n\x1b[31m[启动失败] ${msg}\x1b[0m`)
-      this.terminal.writeln('可尝试在当前地址的 # 之前加上 ?fresh=1 启用冷启动模式。')
+      this.terminal.writeln(
+        '可点击右上角「↺ 重置环境」重试；若国内直连在线版加载较慢，建议切换网络或在代理环境下访问。',
+      )
     }
   }
 

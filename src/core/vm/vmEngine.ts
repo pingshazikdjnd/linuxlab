@@ -10,6 +10,30 @@ import type { V86Config, V86Instance, VmStatusEvent } from './types'
 type StatusListener = (status: VmStatusEvent) => void
 type ByteListener = (byte: number) => void
 
+const SNAPSHOT_IDLE_TIMEOUT_MS = 30_000
+const SNAPSHOT_MAX_TIMEOUT_MS = 180_000
+const RESTORE_IDLE_TIMEOUT_MS = 45_000
+const RESTORE_MAX_TIMEOUT_MS = 180_000
+const COLD_BOOT_IDLE_TIMEOUT_MS = 90_000
+const COLD_BOOT_MAX_TIMEOUT_MS = 240_000
+
+function formatMB(bytes: number): string {
+  return (bytes / (1024 * 1024)).toFixed(1)
+}
+
+function toExactArrayBuffer(view: Uint8Array): ArrayBuffer {
+  if (
+    view.buffer instanceof ArrayBuffer &&
+    view.byteOffset === 0 &&
+    view.byteLength === view.buffer.byteLength
+  ) {
+    return view.buffer
+  }
+  const copy = new Uint8Array(view.byteLength)
+  copy.set(view)
+  return copy.buffer
+}
+
 export class VmEngine {
   private emulator: V86Instance | null = null
   private bootPromise: Promise<void> | null = null
@@ -91,7 +115,9 @@ export class VmEngine {
   }
 
   private emitStatus(next: VmStatusEvent): void {
-    this.status = next
+    this.status = next.notice
+      ? { kind: next.kind, message: next.message, progress: next.progress }
+      : next
     for (const listener of this.statusListeners) {
       listener(next)
     }
@@ -138,38 +164,90 @@ export class VmEngine {
     return this.libLoadPromise
   }
 
-  private async fetchAndDecodeSnapshot(url: string, timeoutMs = 30000): Promise<ArrayBuffer> {
+  private async fetchAndDecodeSnapshot(
+    url: string,
+    idleTimeoutMs = SNAPSHOT_IDLE_TIMEOUT_MS,
+    maxTimeoutMs = SNAPSHOT_MAX_TIMEOUT_MS,
+  ): Promise<ArrayBuffer> {
     this.emitStatus({ kind: 'loading', message: '正在下载系统快照…', progress: 0 })
     const controller = new AbortController()
-    const timer = window.setTimeout(() => controller.abort(new Error('快照下载超时')), timeoutMs)
+    let abortReason: string | null = null
+    let idleTimer: number | undefined
     let reader: ReadableStreamDefaultReader<Uint8Array> | null = null
+    let rejectOnAbort: ((err: Error) => void) | null = null
+    const abortPromise = new Promise<never>((_resolve, reject) => {
+      rejectOnAbort = reject
+    })
+    abortPromise.catch(() => {})
+
+    const triggerAbort = (reason: string) => {
+      if (abortReason) return
+      abortReason = reason
+      rejectOnAbort?.(new Error(reason))
+      controller.abort(new Error(reason))
+      if (reader) {
+        void reader.cancel().catch(() => {})
+      }
+    }
+
+    const resetIdleTimer = () => {
+      if (idleTimer !== undefined) window.clearTimeout(idleTimer)
+      idleTimer = window.setTimeout(() => {
+        triggerAbort('快照下载超时（网络长时间无响应）')
+      }, idleTimeoutMs)
+    }
+
+    const maxTimer = window.setTimeout(() => {
+      triggerAbort('快照下载耗时过长（当前网络过慢）')
+    }, maxTimeoutMs)
+
+    resetIdleTimer()
 
     try {
-      const res = await fetch(url, { signal: controller.signal })
+      const res = await Promise.race([fetch(url, { signal: controller.signal }), abortPromise])
       if (!res.ok) {
         throw new Error(`快照下载失败（HTTP ${res.status}）`)
       }
+      resetIdleTimer()
 
       const totalHeader = res.headers.get('content-length')
       const total = totalHeader ? Number.parseInt(totalHeader, 10) : 0
       let bytes: Uint8Array
 
-      if (res.body && total > 0) {
+      if (res.body && typeof res.body.getReader === 'function') {
         reader = res.body.getReader()
         const chunks: Uint8Array[] = []
         let loaded = 0
+        let lastPct = -1
+        let lastEmitLoaded = 0
+
         while (true) {
-          const { done, value } = await reader.read()
+          const { done, value } = await Promise.race([reader.read(), abortPromise])
           if (done) break
-          if (value) {
+          if (value && value.byteLength > 0) {
+            resetIdleTimer()
             chunks.push(value)
             loaded += value.byteLength
-            const pct = Math.min(95, Math.round((loaded / total) * 95))
-            this.emitStatus({
-              kind: 'loading',
-              message: `正在下载系统快照 ${pct}%`,
-              progress: pct,
-            })
+
+            if (total > 0) {
+              const pct = Math.min(95, Math.round((loaded / total) * 95))
+              if (pct !== lastPct || loaded - lastEmitLoaded >= 256 * 1024) {
+                lastPct = pct
+                lastEmitLoaded = loaded
+                this.emitStatus({
+                  kind: 'loading',
+                  message: `正在下载系统快照 ${pct}%（${formatMB(loaded)}/${formatMB(total)} MB）`,
+                  progress: pct,
+                })
+              }
+            } else if (loaded - lastEmitLoaded >= 256 * 1024) {
+              lastEmitLoaded = loaded
+              this.emitStatus({
+                kind: 'loading',
+                message: `正在下载系统快照 ${formatMB(loaded)} MB…`,
+                progress: 50,
+              })
+            }
           }
         }
         reader = null
@@ -183,26 +261,34 @@ export class VmEngine {
         bytes = new Uint8Array(await res.arrayBuffer())
       }
 
+      if (idleTimer !== undefined) {
+        window.clearTimeout(idleTimer)
+        idleTimer = undefined
+      }
+      if (abortReason) {
+        throw new Error(abortReason)
+      }
+
       if (url.endsWith('.zst')) {
         this.emitStatus({ kind: 'loading', message: '正在解压系统内存快照…', progress: 96 })
         // 让出一帧给 UI 渲染进度文案
         await new Promise((r) => setTimeout(r, 16))
         const raw = fzstd.decompress(bytes)
-        const copy = new Uint8Array(raw.byteLength)
-        copy.set(raw)
-        return copy.buffer
+        return toExactArrayBuffer(raw)
       }
 
-      const copy = new Uint8Array(bytes.byteLength)
-      copy.set(bytes)
-      return copy.buffer
+      return toExactArrayBuffer(bytes)
     } catch (err) {
       if (reader) {
         void reader.cancel().catch(() => {})
       }
+      if (abortReason) {
+        throw new Error(abortReason)
+      }
       throw err
     } finally {
-      window.clearTimeout(timer)
+      if (idleTimer !== undefined) window.clearTimeout(idleTimer)
+      window.clearTimeout(maxTimer)
     }
   }
 
@@ -226,9 +312,16 @@ export class VmEngine {
           }
           snapshotReady = true
         } catch (snapshotErr) {
+          const reason = snapshotErr instanceof Error ? snapshotErr.message : String(snapshotErr)
           console.warn('[VmEngine] 快照加载失败，自动降级为 ISO 冷启动:', snapshotErr)
           this.cleanStateBuffer = null
           snapshotReady = false
+          this.emitStatus({
+            kind: 'loading',
+            message: '快照不可用，正在切换冷启动…',
+            progress: 15,
+            notice: `快照加载失败（${reason}），正在自动切换为 ISO 冷启动…`,
+          })
         }
       }
 
@@ -236,8 +329,15 @@ export class VmEngine {
         try {
           await this.bootEmulator(true)
         } catch (restoreErr) {
+          const reason = restoreErr instanceof Error ? restoreErr.message : String(restoreErr)
           console.warn('[VmEngine] 快照恢复失败，自动降级为 ISO 冷启动:', restoreErr)
           this.cleanStateBuffer = null
+          this.emitStatus({
+            kind: 'loading',
+            message: '快照恢复失败，正在切换冷启动…',
+            progress: 20,
+            notice: `快照恢复失败（${reason}），正在自动切换为 ISO 冷启动…`,
+          })
           await this.bootEmulator(false)
         }
       } else {
@@ -324,30 +424,42 @@ export class VmEngine {
       }
     })
 
-    const onDownloadProgress = (e: {
-      file_name?: string
-      lengthComputable?: boolean
-      loaded?: number
-      total?: number
-    }) => {
-      if (this.emulator !== emulator || this.isReady() || this.paused) return
-      const name = (e.file_name || '镜像').split('/').pop() || '镜像'
-      if (e.lengthComputable && e.total && e.loaded !== undefined) {
-        const pct = Math.min(99, Math.round((e.loaded / e.total) * 100))
-        this.emitStatus({ kind: 'loading', message: `正在加载 ${name} ${pct}%`, progress: pct })
-      } else {
-        this.emitStatus({ kind: 'loading', message: `正在加载 ${name}…` })
-      }
-    }
-    emulator.add_listener('download-progress', onDownloadProgress)
-
     await new Promise<void>((resolve, reject) => {
       let settled = false
-      let timeoutId: number | undefined
+      let activityTimer: number | undefined
+      let maxTimer: number | undefined
       const pendingTimers: number[] = []
       let onBootByte: ((byte: number) => void) | null = null
       let onReady: (() => void) | null = null
+      let onLoaded: (() => void) | null = null
       let onDownloadError: ((e: { file_name?: string }) => void) | null = null
+      let lastDownloadingFile: string | null = null
+      let filesLoaded = false
+      let hasSerialOutput = false
+
+      const idleLimitMs = useSnapshotBuffer ? RESTORE_IDLE_TIMEOUT_MS : COLD_BOOT_IDLE_TIMEOUT_MS
+      const maxLimitMs = useSnapshotBuffer ? RESTORE_MAX_TIMEOUT_MS : COLD_BOOT_MAX_TIMEOUT_MS
+
+      const buildTimeoutError = (): Error => {
+        if (lastDownloadingFile) {
+          return new Error(`加载 ${lastDownloadingFile} 超时（网络较慢或连接中断）`)
+        }
+        if (useSnapshotBuffer) {
+          return new Error('快照恢复超时')
+        }
+        if (!filesLoaded && !hasSerialOutput) {
+          return new Error('加载虚拟机镜像资源超时（网络较慢或连接中断）')
+        }
+        return new Error('冷启动等待登录超时')
+      }
+
+      const resetActivityTimer = () => {
+        if (settled) return
+        if (activityTimer !== undefined) window.clearTimeout(activityTimer)
+        activityTimer = window.setTimeout(() => {
+          finish(buildTimeoutError())
+        }, idleLimitMs)
+      }
 
       const schedule = (fn: () => void, ms: number): void => {
         const id = window.setTimeout(() => {
@@ -358,13 +470,15 @@ export class VmEngine {
       }
 
       const cleanupEmulator = () => {
-        if (timeoutId !== undefined) window.clearTimeout(timeoutId)
+        if (activityTimer !== undefined) window.clearTimeout(activityTimer)
+        if (maxTimer !== undefined) window.clearTimeout(maxTimer)
         for (const id of pendingTimers) window.clearTimeout(id)
         pendingTimers.length = 0
         if (onBootByte) emulator.remove_listener('serial0-output-byte', onBootByte)
         if (onReady) emulator.remove_listener('emulator-ready', onReady)
+        if (onLoaded) emulator.remove_listener('emulator-loaded', onLoaded)
         if (onDownloadError) emulator.remove_listener('download-error', onDownloadError)
-        if (onDownloadProgress) emulator.remove_listener('download-progress', onDownloadProgress)
+        emulator.remove_listener('download-progress', onDownloadProgress)
       }
 
       const finish = (err?: Error) => {
@@ -390,18 +504,47 @@ export class VmEngine {
         }
       }
 
+      const onDownloadProgress = (e: {
+        file_name?: string
+        lengthComputable?: boolean
+        loaded?: number
+        total?: number
+      }) => {
+        if (settled || this.emulator !== emulator || this.isReady() || this.paused) return
+        const name = (e.file_name || '镜像').split('/').pop() || '镜像'
+        lastDownloadingFile = name
+        resetActivityTimer()
+        if (e.lengthComputable && e.total && e.loaded !== undefined) {
+          const pct = Math.min(99, Math.round((e.loaded / e.total) * 100))
+          this.emitStatus({ kind: 'loading', message: `正在加载 ${name} ${pct}%`, progress: pct })
+        } else {
+          this.emitStatus({ kind: 'loading', message: `正在加载 ${name}…` })
+        }
+      }
+      emulator.add_listener('download-progress', onDownloadProgress)
+
+      onLoaded = () => {
+        if (settled) return
+        filesLoaded = true
+        lastDownloadingFile = null
+        resetActivityTimer()
+      }
+      emulator.add_listener('emulator-loaded', onLoaded)
+
       onDownloadError = (e: { file_name?: string }) => {
         finish(new Error(`加载 ${e.file_name || '镜像'} 失败`))
       }
       emulator.add_listener('download-error', onDownloadError)
 
-      if (useSnapshotBuffer) {
-        timeoutId = window.setTimeout(() => {
-          finish(new Error('快照恢复超时'))
-        }, 20000)
+      resetActivityTimer()
+      maxTimer = window.setTimeout(() => {
+        finish(buildTimeoutError())
+      }, maxLimitMs)
 
+      if (useSnapshotBuffer) {
         onReady = () => {
-          if (timeoutId !== undefined) window.clearTimeout(timeoutId)
+          if (activityTimer !== undefined) window.clearTimeout(activityTimer)
+          if (maxTimer !== undefined) window.clearTimeout(maxTimer)
           // 留 140ms 让刚恢复的 v86 CPU 与 16550 串口 IRQ 完成首个事件循环再允许写入命令
           schedule(() => {
             this.emitStatus({ kind: 'ready', message: 'Linux 终端已就绪', progress: 100 })
@@ -412,19 +555,23 @@ export class VmEngine {
       } else {
         let bootBuffer = ''
         let loggedIn = false
-        timeoutId = window.setTimeout(() => {
-          finish(new Error('冷启动等待登录超时'))
-        }, 60000)
 
         onBootByte = (byte: number) => {
           if (loggedIn || settled) return
+          if (!hasSerialOutput) {
+            hasSerialOutput = true
+            filesLoaded = true
+            lastDownloadingFile = null
+            resetActivityTimer()
+          }
           bootBuffer += String.fromCharCode(byte)
           if (bootBuffer.length > 4096) bootBuffer = bootBuffer.slice(-512)
           const clean = bootBuffer.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '')
           if (/login:\s*$/.test(clean)) {
             loggedIn = true
             bootBuffer = ''
-            if (timeoutId !== undefined) window.clearTimeout(timeoutId)
+            if (activityTimer !== undefined) window.clearTimeout(activityTimer)
+            if (maxTimer !== undefined) window.clearTimeout(maxTimer)
             if (onBootByte) emulator.remove_listener('serial0-output-byte', onBootByte)
             schedule(() => {
               this.sendText(`${profile.defaultUser}\n`)

@@ -10,6 +10,8 @@ export interface VmStatusEvent {
   kind: VmStatusKind
   message: string
   progress?: number
+  /** 一次性终端提示信息（例如降级原因），不会在后续新订阅回放时重复触发 */
+  notice?: string
 }
 
 export interface V86Config {

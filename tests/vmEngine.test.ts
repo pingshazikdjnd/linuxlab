@@ -500,4 +500,133 @@ describe('VmEngine lifecycle & concurrency', () => {
     liveInst.emit('download-progress', { file_name: 'linux.iso', lengthComputable: true, loaded: 60, total: 100 })
     expect(engine.getStatus().kind).toBe('idle')
   })
+
+  it('extends snapshot idle timeout while stream chunks arrive and reports exact file timeout on stalled cold download', async () => {
+    vi.useFakeTimers()
+
+    // 1. 慢速流式下载：每 20s 到达一个 chunk，总耗时 45s（超过旧 30s 硬超时），仍应成功
+    const slowStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        setTimeout(() => controller.enqueue(new Uint8Array([1, 2])), 20_000)
+        setTimeout(() => controller.enqueue(new Uint8Array([3, 4])), 40_000)
+        setTimeout(() => controller.close(), 45_000)
+      },
+    })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-length': '4' }),
+      body: slowStream,
+    } as unknown as Response)
+
+    class SlowOkV86 implements V86Instance {
+      private listeners = new Map<string, Set<(...args: any[]) => void>>()
+      constructor(_config: V86Config) {
+        setTimeout(() => this.emit('emulator-ready'), 5)
+      }
+      add_listener(event: string, cb: (...args: any[]) => void) {
+        if (!this.listeners.has(event)) this.listeners.set(event, new Set())
+        this.listeners.get(event)!.add(cb)
+      }
+      remove_listener(event: string, cb: (...args: any[]) => void) {
+        this.listeners.get(event)?.delete(cb)
+      }
+      emit(event: string, ...args: any[]) {
+        for (const cb of this.listeners.get(event) ?? []) cb(...args)
+      }
+      serial0_send() {}
+      stop = vi.fn().mockResolvedValue(undefined)
+      run = vi.fn().mockResolvedValue(undefined)
+      restore_state = vi.fn().mockResolvedValue(undefined)
+      save_state = vi.fn().mockResolvedValue(new ArrayBuffer(4))
+    }
+
+    window.V86 = SlowOkV86 as unknown as Window['V86']
+    const engine1 = createTestEngine()
+    const boot1 = engine1.ensureBooted()
+    // 推进到 35s：已超过旧 30s 硬超时，但流仍在活跃推送，应仍处于 loading 状态而非超时
+    await vi.advanceTimersByTimeAsync(35_000)
+    expect(engine1.getStatus().kind).toBe('loading')
+    expect(engine1.isReady()).toBe(false)
+    // 推进剩余时间，流结束并恢复就绪
+    await vi.advanceTimersByTimeAsync(11_000)
+    await boot1
+    expect(engine1.isReady()).toBe(true)
+
+    // 2. 快照流停滞超时 -> 发出一次性 notice 降级 -> 冷启动卡在 seabios.bin 下载时报错精确指向 seabios.bin
+    const stalledStream = new ReadableStream<Uint8Array>({
+      start() {
+        // 永不推送数据，触发 30s 空闲超时
+      },
+    })
+    fetchSpy.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-length': '1024' }),
+      body: stalledStream,
+    } as unknown as Response)
+
+    class StalledSeabiosV86 implements V86Instance {
+      private listeners = new Map<string, Set<(...args: any[]) => void>>()
+      constructor(_config: V86Config) {
+        // 50s 时仍有一次进度续期，之后完全停滞
+        setTimeout(() => {
+          this.emit('download-progress', {
+            file_name: './v86/seabios.bin',
+            lengthComputable: true,
+            loaded: 32_768,
+            total: 131_072,
+          })
+        }, 50_000)
+      }
+      add_listener(event: string, cb: (...args: any[]) => void) {
+        if (!this.listeners.has(event)) this.listeners.set(event, new Set())
+        this.listeners.get(event)!.add(cb)
+      }
+      remove_listener(event: string, cb: (...args: any[]) => void) {
+        this.listeners.get(event)?.delete(cb)
+      }
+      emit(event: string, ...args: any[]) {
+        for (const cb of this.listeners.get(event) ?? []) cb(...args)
+      }
+      serial0_send() {}
+      stop = vi.fn().mockResolvedValue(undefined)
+      run = vi.fn().mockResolvedValue(undefined)
+      restore_state = vi.fn().mockResolvedValue(undefined)
+      save_state = vi.fn().mockResolvedValue(new ArrayBuffer(4))
+      destroy = vi.fn().mockResolvedValue(undefined)
+    }
+
+    window.V86 = StalledSeabiosV86 as unknown as Window['V86']
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const engine2 = createTestEngine()
+    const notices: string[] = []
+    engine2.subscribeStatus((ev) => {
+      if (ev.notice) notices.push(ev.notice)
+    })
+
+    const boot2 = engine2.ensureBooted().catch((err) => err)
+    // 让出微任务使 fetchAndDecodeSnapshot 注册空闲定时器，再推进 30s 触发快照停滞超时
+    await vi.advanceTimersByTimeAsync(1)
+    await vi.advanceTimersByTimeAsync(30_000)
+    // 验证 notice 已一次性发出，且新订阅者不会重复回放该 notice
+    expect(notices).toEqual([expect.stringContaining('快照下载超时')])
+    const lateNotices: string[] = []
+    engine2.subscribeStatus((ev) => {
+      if (ev.notice) lateNotices.push(ev.notice)
+    })
+    expect(lateNotices).toHaveLength(0)
+
+    // 再推进 70s（冷启动第 70s，因 50s 续期过，不应在 60s 被误杀）
+    await vi.advanceTimersByTimeAsync(70_000)
+    expect(engine2.getStatus().kind).toBe('loading')
+
+    // 再推进 75s（超过 50s + 90s = 140s），此时才触发精准的 seabios.bin 下载超时
+    await vi.advanceTimersByTimeAsync(75_000)
+    const err = await boot2
+    expect(warnSpy).toHaveBeenCalled()
+    expect(err).toBeInstanceOf(Error)
+    expect((err as Error).message).toContain('seabios.bin')
+    expect((err as Error).message).not.toContain('冷启动等待登录超时')
+  })
 })
