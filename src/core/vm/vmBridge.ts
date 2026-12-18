@@ -137,8 +137,9 @@ export function buildSttyPayload(rows: number, cols: number, token: string): str
 
 export function buildVerifyPayload(shellCommand: string, token: string): string {
   // 拆分的 printf 保证回显文本中绝对不包含 __LLB_V_${token}:PASS:${token}__ 或 :FAIL:
+  // 使用换行包裹子 shell，防止校验脚本末行含 # 注释吞掉闭合 ) 导致 ash 卡在续行提示符
   const normalized = shellCommand.replace(/\r\n/g, '\n').trim()
-  return `printf '\\n__LLB_V_%s:' '${token}'; ( ${normalized} ) >/dev/null 2>&1 && printf 'PASS' || printf 'FAIL'; printf ':%s__\\n' '${token}'\n`
+  return `printf '\\n__LLB_V_%s:' '${token}'; (\n${normalized}\n) >/dev/null 2>&1 && printf 'PASS' || printf 'FAIL'; printf ':%s__\\n' '${token}'\n`
 }
 
 export function parseVerifyOutput(output: string, token: string): 'pass' | 'fail' | null {

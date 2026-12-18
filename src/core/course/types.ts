@@ -70,19 +70,19 @@ export const MODE_META: Record<
   { label: string; shortLabel: string; description: string }
 > = {
   'hands-on': {
-    label: '完全可实操',
+    label: '真机实操',
     shortLabel: '可实操',
-    description: '本关所有命令均可在右侧 Linux 虚拟机中完整执行并验收',
+    description: '全部命令均可在右侧真实 Linux 内核中直接运行，并自动验收环境状态',
   },
   partial: {
-    label: '适配可实操',
+    label: '适配实操',
     shortLabel: '适配实操',
-    description: '核心命令可真实实操，个别参数已按 BusyBox 写法适配并注明 GNU 标准写法',
+    description: '核心流程可在真机跑通，个别参数已适配 BusyBox 并附带 GNU/Linux 生产对照',
   },
   reading: {
-    label: '深度阅读课',
-    shortLabel: '阅读课',
-    description: '依赖集群/外网或完整发行版工具，专注原理、架构与命令对照',
+    label: '深度精读',
+    shortLabel: '精读课',
+    description: '聚焦集群、网络与完整发行版工具的底层原理、排障链路与生产反模式',
   },
 }
 

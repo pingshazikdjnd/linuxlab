@@ -11,7 +11,7 @@ cd /d "%~dp0"
 
 where node >nul 2>nul
 if %errorlevel% neq 0 (
-    echo [错误] 未检测到 Node.js，请先安装 Node.js (建议 LTS 版本)。
+    echo [错误] 未检测到 Node.js，请先安装 Node.js（建议 Node.js 22.15 LTS 及以上版本）。
     echo 官方下载地址: https://nodejs.org/
     echo.
     pause
@@ -20,14 +20,14 @@ if %errorlevel% neq 0 (
 
 where pnpm >nul 2>nul
 if %errorlevel% neq 0 (
-    echo [错误] 未检测到 pnpm，可运行 "corepack enable" 或 "npm install -g pnpm" 安装。
+    echo [错误] 未检测到 pnpm，可先运行 "npm install -g pnpm" 或 "corepack enable" 安装。
     echo.
     pause
     exit /b 1
 )
 
-if not exist "node_modules\" (
-    echo [提示] 首次运行，正在安装依赖，请稍候...
+if not exist "node_modules\.bin\vite.cmd" (
+    echo [提示] 首次运行或依赖未完整安装，正在安装依赖，请稍候...
     call pnpm install
     if errorlevel 1 (
         echo [错误] 依赖安装失败，请检查网络或代理设置。
@@ -44,5 +44,9 @@ echo ===================================================
 echo.
 
 call pnpm run dev -- --open
+if errorlevel 1 (
+    echo.
+    echo [错误] 本地服务异常退出，请确认 Node.js 版本 ^>= 22.15 并检查上方报错信息。
+)
 
 pause

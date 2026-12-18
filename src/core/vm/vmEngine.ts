@@ -48,6 +48,14 @@ export class VmEngine {
     return this.status.kind === 'ready' && this.emulator !== null
   }
 
+  /**
+   * 当 VM 尚未就绪或正处于静默串口探针（setup/stty/verify）占用期时返回 true，
+   * 用于屏蔽交互键盘输入，避免撕裂分片串口脚本或残留 stty -echo。
+   */
+  isBusy(): boolean {
+    return !this.isReady() || this.captureListener !== null
+  }
+
   hasEmulator(): boolean {
     return this.emulator !== null && this.status.kind !== 'error'
   }
@@ -413,6 +421,13 @@ export class VmEngine {
         this.emulator.serial0_send(text[i])
       }
     }
+  }
+
+  sendTextQueued(text: string): Promise<void> {
+    return this.enqueue(async () => {
+      if (!this.isReady()) return
+      this.sendText(text)
+    })
   }
 
   runExclusive<T>(task: () => Promise<T>): Promise<T> {

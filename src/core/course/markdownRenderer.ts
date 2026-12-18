@@ -73,7 +73,8 @@ const ALLOWED_ATTRS: Record<string, ReadonlySet<string>> = {
 function isSafeUrl(raw: string): boolean {
   const normalized = raw.replace(/[\u0000-\u0020]+/g, '').toLowerCase()
   if (!normalized) return true
-  if (normalized.startsWith('//')) return false
+  const slashNormalized = normalized.replace(/\\/g, '/')
+  if (slashNormalized.startsWith('//')) return false
   if (
     normalized.startsWith('http://') ||
     normalized.startsWith('https://') ||
@@ -174,6 +175,9 @@ function enhanceCallouts(html: string): string {
     if (trimmed.startsWith('❌')) {
       return `<blockquote class="callout callout-danger"><p>${inner}</p>`
     }
+    if (trimmed.startsWith('🧠')) {
+      return `<blockquote class="callout callout-insight"><p>${inner}</p>`
+    }
     if (trimmed.startsWith('📖') || trimmed.startsWith('ℹ️') || trimmed.startsWith('ℹ')) {
       return `<blockquote class="callout callout-info"><p>${inner}</p>`
     }
@@ -206,8 +210,8 @@ export function renderStepMarkdown(
   const nonce = Math.random().toString(36).slice(2, 10)
   let placeholderSeq = 0
 
-  const createPlaceholder = (html: string): string => {
-    const key = `@@LLB_${nonce}_${++placeholderSeq}@@`
+  const createPlaceholder = (html: string, kind: 'B' | 'I' = 'B'): string => {
+    const key = `@@LLB_${kind}_${nonce}_${++placeholderSeq}@@`
     placeholders.set(key, html)
     return key
   }
@@ -219,7 +223,7 @@ export function renderStepMarkdown(
     const code = rawCode.trim()
     execCommands.push(code)
     const encoded = encodeDataAttr(code)
-    const badgeText = options.isReadingMode ? '参考命令（阅读演示）' : '在右侧终端执行'
+    const badgeText = options.isReadingMode ? '参考命令（阅读对照）' : '在右侧终端敲入并观察'
     const runBtn =
       options.allowQuickSend && !options.isReadingMode
         ? `<button type="button" class="cmd-action-btn cmd-run-btn" data-action="run-cmd" data-cmd="${encoded}" title="一键发送到终端执行">▶ 执行</button>`
@@ -248,7 +252,7 @@ export function renderStepMarkdown(
     const title =
       options.allowQuickSend && !options.isReadingMode ? '点击直接发送到终端执行' : '点击复制命令'
     const inlineHtml = `<button type="button" class="exec-inline" data-action="${action}" data-cmd="${encoded}" title="${title}"><code>${escapeHtml(code)}</code></button>`
-    return createPlaceholder(inlineHtml)
+    return createPlaceholder(inlineHtml, 'I')
   })
 
   // 3. 使用独立 Marked 实例将普通代码块也转为安全占位符，避免被正文 DOM 清洗误伤 data-action / 代码正文
@@ -277,11 +281,18 @@ export function renderStepMarkdown(
 
   let rendered = markedInstance.parse(processed) as string
 
-  // 4. 先对 Markdown 正文做白名单 DOM 清洗 + Callout 增强，再以单次全局正则还原带随机 nonce 的占位符（规避 $$ 转义与序贯占位符碰撞）
+  // 4. 先对 Markdown 正文做白名单 DOM 清洗 + Callout 增强，再以单次全局正则还原带随机 nonce 的占位符
+  //    仅对成对 <p>...</p> 包裹的块级占位符（B）剥离外层段落标签，保留行内占位符（I）所在段落完整结构
   rendered = enhanceCallouts(sanitizeHtml(rendered))
   if (placeholders.size > 0) {
-    const restoreRe = new RegExp(`(?:<p>)?(@@LLB_${nonce}_\\d+@@)(?:</p>)?`, 'g')
-    rendered = rendered.replace(restoreRe, (full, key: string) => placeholders.get(key) ?? full)
+    const restoreRe = new RegExp(
+      `<p>(@@LLB_B_${nonce}_\\d+@@)<\\/p>|(@@LLB_[BI]_${nonce}_\\d+@@)`,
+      'g',
+    )
+    rendered = rendered.replace(restoreRe, (full, blockKey?: string, anyKey?: string) => {
+      const key = blockKey ?? anyKey
+      return (key && placeholders.get(key)) ?? full
+    })
   }
 
   return {

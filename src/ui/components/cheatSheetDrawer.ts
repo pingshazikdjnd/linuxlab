@@ -39,7 +39,7 @@ export class CheatSheetDrawer {
         <div class="drawer-header">
           <div>
             <h2>Linux 命令速查 & BusyBox 兼容手册</h2>
-            <p class="drawer-subtitle">当前沙盒为 Buildroot 2013 + BusyBox 1.21 + ash，可实时检索替代写法</p>
+            <p class="drawer-subtitle">当前沙盒运行于 Buildroot 2013 + BusyBox 1.21 + ash；遇参数报错随时检索本机写法与生产对照</p>
           </div>
           <button type="button" class="icon-btn" data-action="close-drawer" title="关闭 (Esc)">✕</button>
         </div>
@@ -137,7 +137,7 @@ export class CheatSheetDrawer {
   private renderList(): void {
     const items = this.filterItems()
     if (items.length === 0) {
-      this.listEl.innerHTML = `<div class="empty-state">没有匹配的命令条目，换个关键词试试。</div>`
+      this.listEl.innerHTML = `<div class="empty-state">没有匹配的命令条目——试试搜索命令名（如 tar、awk）或切回「全部」分类。</div>`
       return
     }
 

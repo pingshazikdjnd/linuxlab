@@ -156,7 +156,9 @@ export class WorkspaceView {
       const enabled = this.quickSendToggle.checked
       this.storage.updatePreferences({ allowQuickSend: enabled })
       showToast(
-        enabled ? '已开启演示模式：可点击命令块「▶ 执行」一键发送到终端' : '已切回手敲练习模式',
+        enabled
+          ? '演示模式已开启：可点命令块「▶ 执行」一键发送到终端'
+          : '手敲模式已开启：亲手敲一遍，肌肉记忆远胜复制粘贴',
         'info',
         2000,
       )
@@ -363,26 +365,37 @@ export class WorkspaceView {
     this.unsubscribeVm?.()
     this.unsubscribeVm = this.vm.subscribeStatus((ev) => this.renderVmStatus(ev))
 
+    this.currentCourse = null
+    this.currentSummary = null
+    this.currentScenario = null
+    this.currentExecCommands = []
+    this.currentStepIndex = 0
+    this.lastVerifyResult = null
+    this.isVerifying = false
+
     this.titleEl.textContent = '正在加载关卡…'
+    this.stepHeadingEl.textContent = '正在加载…'
+    this.modeBadgeEl.className = 'mode-badge'
+    this.modeBadgeEl.textContent = ''
+    this.modeBadgeEl.title = ''
+    this.prevBtn.disabled = true
+    this.nextBtn.disabled = true
+    this.nextBtn.textContent = '下一步 →'
     this.markdownEl.innerHTML = `<div class="page-loading">正在读取教程内容…</div>`
     this.verifyCardEl.innerHTML = ''
     this.stepperEl.innerHTML = ''
-    this.lastVerifyResult = null
 
     try {
-      const [meta, scenario] = await Promise.all([
-        courseRepository.findScenarioMeta(courseId, scenarioId),
-        courseRepository.getScenario(scenarioId),
-      ])
+      const meta = await courseRepository.findScenarioMeta(courseId, scenarioId)
+      if (seq !== this.loadSeq || !this.mounted) return
+      if (!meta) {
+        throw new Error(`未找到已注册关卡（${scenarioId}），请从课程目录重新进入`)
+      }
+      const scenario = await courseRepository.getScenario(meta.scenario.id)
       if (seq !== this.loadSeq || !this.mounted) return
 
-      this.currentCourse = meta?.course ?? null
-      this.currentSummary = meta?.scenario ?? {
-        id: scenarioId,
-        title: scenario.title,
-        description: scenario.description,
-        mode: 'partial',
-      }
+      this.currentCourse = meta.course
+      this.currentSummary = meta.scenario
       this.currentScenario = scenario
       const maxStep = Math.max(0, scenario.steps.length - 1)
       this.currentStepIndex = Math.min(Math.max(0, initialStepIndex ?? 0), maxStep)
@@ -398,20 +411,20 @@ export class WorkspaceView {
       const shouldShowTerminal = mode !== 'reading'
       this.setTerminalVisible(shouldShowTerminal)
 
-      if (this.currentCourse) {
-        this.storage.recordVisit(this.currentCourse.id, scenarioId, this.currentStepIndex)
-      }
+      this.storage.recordVisit(this.currentCourse.id, meta.scenario.id, this.currentStepIndex)
 
       await this.renderCurrentStep(true)
       if (seq !== this.loadSeq || !this.mounted) return
 
       if (shouldShowTerminal) {
-        const isDifferentContext = this.vm.getActiveContextId() !== `scenario:${scenarioId}`
+        const isDifferentContext = this.vm.getActiveContextId() !== `scenario:${meta.scenario.id}`
         await this.ensureTerminalAndVmReady(isDifferentContext, seq)
       }
     } catch (err) {
-      if (seq !== this.loadSeq) return
+      if (seq !== this.loadSeq || !this.mounted) return
       const msg = err instanceof Error ? err.message : String(err)
+      this.titleEl.textContent = '加载失败'
+      this.stepHeadingEl.textContent = '无法打开该关卡'
       this.markdownEl.innerHTML = `<div class="error-panel">加载关卡失败：${escapeHtml(msg)}</div>`
     }
   }
@@ -471,7 +484,7 @@ export class WorkspaceView {
             '\x1b[33m⚠ 本关实验环境初始化超时，请点击右上角「↺ 重置」重新准备实验文件。\x1b[0m\r\n',
           )
           showToast('实验环境初始化超时，请点击「↺ 重置」重试', 'warn', 2800)
-          this.vm.sendText('\n')
+          void this.vm.sendTextQueued('\n')
           return
         }
 
@@ -481,7 +494,7 @@ export class WorkspaceView {
             `\x1b[32m✓ 环境就绪\x1b[0m · 当前关卡：\x1b[1m${scenario.title}\x1b[0m${scenario.setupScript ? '（实验文件已自动初始化）' : ''}\r\n`,
           )
         }
-        this.vm.sendText('\n')
+        void this.vm.sendTextQueued('\n')
       }
 
       this.terminal.fit()
@@ -495,19 +508,21 @@ export class WorkspaceView {
 
   private async handleResetEnvironment(): Promise<void> {
     if (!this.currentScenario || this.isResetting) return
-    if (!this.vm.isReady()) {
-      showToast('虚拟机仍在启动中，请稍候…', 'warn')
+    const vmKind = this.vm.getStatus().kind
+    if (vmKind === 'loading' || vmKind === 'booting' || vmKind === 'resetting') {
+      showToast('虚拟机仍在启动或重置中，请稍候…', 'warn')
       return
     }
     const seq = this.loadSeq
     const targetScenario = this.currentScenario
     this.isResetting = true
     try {
+      this.terminal.mount(this.terminalSlot)
       this.terminal.resetDisplay()
       const ok = await this.vm.reset()
       if (!this.mounted || seq !== this.loadSeq) return
       if (!ok) {
-        showToast('环境重置失败，请刷新页面或使用 ?fresh=1 冷启动', 'error')
+        showToast('环境重置失败，请再次点击「↺ 重置」或使用 ?fresh=1 冷启动', 'error')
         return
       }
       this.bridge.tracker.clear()
@@ -523,14 +538,19 @@ export class WorkspaceView {
         this.vm.setActiveContextId(null)
         this.terminal.writeln('\x1b[33m⚠ 重置后实验文件初始化超时，请再次点击「↺ 重置」。\x1b[0m\r\n')
         showToast('实验文件初始化超时，请重试', 'warn', 2400)
-        this.vm.sendText('\n')
+        void this.vm.sendTextQueued('\n')
         return
       }
       this.vm.setActiveContextId(`scenario:${targetScenario.id}`)
       this.terminal.writeln('\x1b[32m✓ 虚拟机与本关实验环境已重置到初始状态\x1b[0m\r\n')
-      this.vm.sendText('\n')
+      void this.vm.sendTextQueued('\n')
       this.terminal.focus()
       showToast('环境已重置', 'success', 1600)
+    } catch (err) {
+      if (!this.mounted || seq !== this.loadSeq) return
+      const msg = err instanceof Error ? err.message : String(err)
+      this.terminal.writeln(`\r\n\x1b[31m[重置失败] ${msg}\x1b[0m`)
+      showToast('虚拟机重置失败，可再次点击「↺ 重置」或使用 ?fresh=1 冷启动', 'error', 2800)
     } finally {
       this.isResetting = false
     }
@@ -646,11 +666,11 @@ export class WorkspaceView {
       this.verifyCardEl.innerHTML = `
         <div class="verify-card-inner ${stepDone ? 'verified' : ''}">
           <div class="verify-info">
-            <div class="verify-title">${stepDone ? '✓ 本步已完成学习' : '📖 本步学习确认'}</div>
+            <div class="verify-title">${stepDone ? '✓ 本步已打卡完成' : '📖 吸收与确认'}</div>
             <p class="verify-desc">${
               summary.mode === 'reading'
-                ? '阅读理解核心原理与生产命令对照后，可标记本步完成以记录进度。'
-                : '理解本步说明并完成观察后，可标记本步完成进入下一步。'
+                ? '合上命令回想一遍末尾的「核心直觉」与微思考题，确认吃透后即可打卡进入下一步。'
+                : '读完导览并观察右侧终端初始现场后，点击打卡或直接进入下一实操步。'
             }</p>
           </div>
           <div class="verify-actions">
@@ -702,17 +722,17 @@ export class WorkspaceView {
     const targetTotalSteps = this.currentScenario.steps.length
     const mountSeq = this.loadSeq
 
-    if (!this.terminalVisible) {
-      this.setTerminalVisible(true)
-      const needsPrepare = this.vm.getActiveContextId() !== `scenario:${targetScenarioId}`
-      await this.ensureTerminalAndVmReady(needsPrepare, mountSeq)
-      if (!this.mounted || mountSeq !== this.loadSeq) return
-    }
-
     this.isVerifying = true
     this.renderVerifyCard()
 
     try {
+      if (!this.terminalVisible) {
+        this.setTerminalVisible(true)
+        const needsPrepare = this.vm.getActiveContextId() !== `scenario:${targetScenarioId}`
+        await this.ensureTerminalAndVmReady(needsPrepare, mountSeq)
+        if (!this.mounted || mountSeq !== this.loadSeq) return
+      }
+
       const result = await verifyStep(targetScenarioId, check, this.bridge)
       const stillOnSameStep =
         this.mounted &&
@@ -729,10 +749,14 @@ export class WorkspaceView {
       this.lastVerifyResult = result
       if (result.passed) {
         this.renderStepper()
-        showToast('验收通过！', 'success', 1800)
+        showToast('验收通过！这一步已经稳稳拿下', 'success', 1800)
       } else {
-        showToast(result.status === 'timeout' ? '终端正忙，请先退回提示符' : '尚未达到验收条件', 'warn', 2200)
+        showToast(result.status === 'timeout' ? '终端正忙，按 Ctrl+C 或退出交互程序后再验' : '还差一点，看看下方的排查提示', 'warn', 2200)
       }
+    } catch (err) {
+      if (!this.mounted || mountSeq !== this.loadSeq) return
+      const msg = err instanceof Error ? err.message : String(err)
+      showToast(`验收过程出错：${msg}`, 'error', 2400)
     } finally {
       this.isVerifying = false
       if (
@@ -769,6 +793,7 @@ export class WorkspaceView {
     const total = scenario.steps.length
     const isLast = this.currentStepIndex >= total - 1
     this.prevBtn.disabled = this.currentStepIndex === 0
+    this.nextBtn.disabled = false
 
     if (!isLast) {
       this.nextBtn.textContent = '下一步 →'
@@ -811,7 +836,7 @@ export class WorkspaceView {
         scenarioId: nextScenario.id,
       })
     } else if (this.currentCourse) {
-      showToast('恭喜完成本模块全部关卡！', 'success')
+      showToast('🎉 恭喜通关本模块全部关卡！你的命令行内功又进了一阶', 'success')
       this.router.navigate({ view: 'course', courseId: this.currentCourse.id })
     } else {
       this.router.navigate({ view: 'home' })

@@ -76,6 +76,7 @@ export class TerminalController {
       return true
     })
     this.term.onData((data) => {
+      if (this.vm.isBusy()) return
       this.bridge.tracker.feed(data)
       this.vm.sendText(data)
     })
@@ -162,9 +163,9 @@ export class TerminalController {
 
   clearScreen(): void {
     if (!this.term) return
-    // 仅清前端显示并发送 Ctrl+L 重绘提示符，避免在 vi/less/top 中误注入 "clear\n"
+    // 仅清前端显示并发送 Ctrl+L 重绘提示符，避免在 vi/less/top 中误注入 "clear\n" 或在探针期串入串口
     this.term.clear()
-    if (this.vm.isReady()) {
+    if (!this.vm.isBusy()) {
       this.vm.sendText('\x0c')
     }
   }

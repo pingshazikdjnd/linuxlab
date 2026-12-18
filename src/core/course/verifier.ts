@@ -50,8 +50,8 @@ export async function verifyStep(
         return {
           passed: false,
           status: 'fail',
-          message: `尚未检测到你执行关键命令，请完成：${check.description}`,
-          hint: check.hint || '请先在右侧终端实际敲入本步命令并按回车执行。',
+          message: `还没捕捉到关键命令的执行记录，请先在右侧终端完成：${check.description}`,
+          hint: check.hint || '先把本步核心命令在右侧终端敲一遍并回车观察输出，再点击「验证本步」。',
         }
       }
     }
@@ -80,8 +80,8 @@ export async function verifyStep(
       return {
         passed: false,
         status: 'fail',
-        message: `环境状态尚未达标：${check.description}`,
-        hint: check.hint || '请检查命令参数、目标路径或文件权限是否与本步要求一致。',
+        message: `离达标还差一步：${check.description}`,
+        hint: check.hint || '核对一下路径拼写、参数顺序或当前所在目录，必要时用 ls -la 检查现场。',
       }
     }
   }
@@ -89,6 +89,6 @@ export async function verifyStep(
   return {
     passed: true,
     status: 'pass',
-    message: `验收通过！已完成：${check.description}`,
+    message: `验收通过！已拿下：${check.description}`,
   }
 }

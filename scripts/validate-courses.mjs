@@ -7,11 +7,13 @@
  *  3. 每个场景 index.json、外部脚本（setupScript/verifyScript）与全部引用 Markdown 文件存在且非空
  *  4. 实操命令兼容性巡检：禁止 hands-on / partial 的 {{exec}} 出现 BusyBox 不支持的命令或参数
  *  5. 校验规则检查：check.shell 禁止 stat，commandPatterns 必须为合法正则
- *  6. 文案规范检查：无顶部重复 H1、无 <br> / TODO / 裸 LaTeX、阅读课零 {{exec}} 且首步含 > 📖 引导
+ *  6. 文案规范检查：无顶部重复 H1、无跳过 ## 标题层级、无 <br> / TODO / 裸 LaTeX / 裸内部场景 ID、
+ *     <summary> 不含未解析 Markdown 语法、阅读课零 {{exec}} 且首步含 > 📖 引导
  */
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { Marked } from 'marked'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
@@ -69,6 +71,44 @@ const modeCount = { 'hands-on': 0, partial: 0, reading: 0 }
 let totalSteps = 0
 let totalExecBlocks = 0
 let stepsWithVerify = 0
+let stepsWithInsight = 0
+let totalMicroQuizzes = 0
+let stepsWithAsciiDiagram = 0
+
+// 从 courses_db.json 动态构建内部场景 ID 泄露检测正则（长度降序防短前缀抢匹配）
+const allRegisteredScenarioIds = []
+for (const course of db) {
+  if (!Array.isArray(course?.scenarios)) continue
+  for (const sc of course.scenarios) {
+    if (sc?.id) allRegisteredScenarioIds.push(sc.id)
+  }
+}
+const escapedIds = [...new Set(allRegisteredScenarioIds)]
+  .sort((a, b) => b.length - a.length)
+  .map((id) => id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+const LEAKED_SCENARIO_ID_RE =
+  escapedIds.length > 0 ? new RegExp(`\\b(${escapedIds.join('|')})\\b`, 'g') : null
+
+const mdParser = new Marked({ gfm: true, breaks: false })
+
+function findBrokenBoldInMarkdown(md) {
+  // 先剥离 {{exec}} 与围栏代码块，再用真实 marked 渲染后剥离 <pre>/<code>/<summary> 检查残余未闭合 **
+  const withoutFences = md
+    .replace(/```[\s\S]*?```(?:\{\{exec\}\})?/g, '')
+    .replace(/~~~[\s\S]*?~~~/g, '')
+  const html = mdParser.parse(withoutFences)
+  const plain = html
+    .replace(/<pre\b[\s\S]*?<\/pre>/gi, '')
+    .replace(/<code\b[\s\S]*?<\/code>/gi, '')
+    .replace(/<[^>]+>/g, ' ')
+  const matches = []
+  const re = /\*\*[^*\r\n]{1,120}\*\*/g
+  let m
+  while ((m = re.exec(plain)) !== null) {
+    matches.push(m[0])
+  }
+  return matches
+}
 
 function extractExecBlocks(md) {
   const blocks = []
@@ -89,6 +129,7 @@ function stripCodeBlocks(md) {
     .replace(/```[\s\S]*?```(?:\{\{exec\}\})?/g, '')
     .replace(/~~~[\s\S]*?~~~/g, '')
     .replace(/`[^`\r\n]+`(?:\{\{exec\}\})?/g, '')
+    .replace(/<code>[\s\S]*?<\/code>/gi, '')
 }
 
 for (const course of db) {
@@ -124,6 +165,15 @@ for (const course of db) {
     } else {
       modeCount[scenario.mode]++
     }
+    if (!scenario.description || !String(scenario.description).trim()) {
+      warnings.push(`[元数据规范] 场景 ${scenario.id} 缺少 description`)
+    }
+    if (!Array.isArray(scenario.tags) || scenario.tags.length === 0) {
+      warnings.push(`[元数据规范] 场景 ${scenario.id} 缺少非空 tags 数组`)
+    }
+    if (typeof scenario.estimatedMinutes !== 'number' || scenario.estimatedMinutes <= 0) {
+      warnings.push(`[元数据规范] 场景 ${scenario.id} 缺少合法的 estimatedMinutes`)
+    }
 
     const scenarioDir = path.join(COURSES_DIR, scenario.id)
     const indexPath = path.join(scenarioDir, 'index.json')
@@ -144,6 +194,20 @@ for (const course of db) {
     const extSetup = idx.details?.setupScript || idx.details?.intro?.background
     if (extSetup && !fs.existsSync(path.join(scenarioDir, extSetup))) {
       errors.push(`场景 ${scenario.id} 引用的初始化脚本不存在: ${extSetup}`)
+    }
+
+    // 检查 details.setup 的 POSIX / BusyBox ash 兼容性（禁止 bashism）
+    if (typeof idx.details?.setup === 'string' && idx.details.setup.trim()) {
+      const setupNoHeredoc = idx.details.setup.replace(/<<\s*['"]?(\w+)['"]?[\s\S]*?\r?\n\1(?:\r?\n|$)/g, '\n')
+      if (/\[\[[\s\S]*?\]\]/.test(setupNoHeredoc)) {
+        warnings.push(`[Setup 兼容] ${scenario.id} details.setup 含 bash [[ ... ]] 语法，请改用 POSIX [ ... ]`)
+      }
+      if (/(?:^|[;&|]\s*)source\s+/m.test(setupNoHeredoc)) {
+        warnings.push(`[Setup 兼容] ${scenario.id} details.setup 含 bash source 命令，请改用 POSIX '.'`)
+      }
+      if (/(?:^|[;&|\s])stat\s+/m.test(setupNoHeredoc)) {
+        warnings.push(`[Setup 兼容] ${scenario.id} details.setup 含 BusyBox 缺失的 stat 命令`)
+      }
     }
 
     const steps = []
@@ -167,8 +231,16 @@ for (const course of db) {
       if (step.check?.verifyScript && !fs.existsSync(path.join(scenarioDir, step.check.verifyScript))) {
         errors.push(`场景 ${scenario.id} 第 ${i + 1} 步 check.verifyScript 不存在: ${step.check.verifyScript}`)
       }
-      if (step.check?.shell && /(?:^|[;&|\s])stat\s+/m.test(step.check.shell)) {
-        warnings.push(`[校验兼容] ${scenario.id} 第 ${i + 1} 步 check.shell 禁止使用 BusyBox 缺失的 stat`)
+      if (step.check?.shell) {
+        if (/(?:^|[;&|\s])stat\s+/m.test(step.check.shell)) {
+          warnings.push(`[校验兼容] ${scenario.id} 第 ${i + 1} 步 check.shell 禁止使用 BusyBox 缺失的 stat`)
+        }
+        if (/\[\[[\s\S]*?\]\]/.test(step.check.shell)) {
+          warnings.push(`[校验兼容] ${scenario.id} 第 ${i + 1} 步 check.shell 含 bash [[ ... ]]，请改用 POSIX [ ... ]`)
+        }
+        if (/\blsattr\b[^|\n]*\|\s*grep\b/.test(step.check.shell)) {
+          warnings.push(`[校验严谨] ${scenario.id} 第 ${i + 1} 步 check.shell 直接对 lsattr 整行 grep 易误匹配路径字符，请先用 awk '{print $1}' 提取属性列`)
+        }
       }
       if (Array.isArray(step.check?.commandPatterns)) {
         for (const pat of step.check.commandPatterns) {
@@ -210,6 +282,38 @@ for (const course of db) {
       if (/\$\$|\\(?:log|times|approx|text)\b|\$O\(|\$[^$\s][^$\n]*[\^_\\][^$\n]*\$/.test(proseOnly)) {
         warnings.push(`[排版规范] ${scenario.id}/${step.text} 正文含未渲染的裸 LaTeX 数学语法`)
       }
+      if (!/^##\s+/m.test(proseOnly) && /^###\s+/m.test(proseOnly)) {
+        warnings.push(`[排版规范] ${scenario.id}/${step.text} 跳过二级标题 ## 直接使用 ###`)
+      }
+      if (/⌨️\s*请在右侧终端/.test(proseOnly)) {
+        warnings.push(`[排版规范] ${scenario.id}/${step.text} 含冗余的 "⌨️ 请在右侧终端" 前缀`)
+      }
+      const leakedIds = LEAKED_SCENARIO_ID_RE
+        ? [...proseOnly.matchAll(LEAKED_SCENARIO_ID_RE)].map((m) => m[1])
+        : []
+      if (leakedIds.length > 0) {
+        warnings.push(`[文案规范] ${scenario.id}/${step.text} 正文泄露内部关卡 ID: ${[...new Set(leakedIds)].join(', ')}`)
+      }
+      const brokenBold = findBrokenBoldInMarkdown(content)
+      if (brokenBold.length > 0) {
+        warnings.push(`[排版规范] ${scenario.id}/${step.text} 存在 CommonMark 粗体解析断裂（裸露 **）: ${brokenBold.slice(0, 3).join(' | ')}`)
+      }
+      for (const sm of content.matchAll(/<summary>([\s\S]*?)<\/summary>/g)) {
+        const inner = sm[1]
+        if (/`|\*\*[^*\r\n]+\*\*/.test(inner)) {
+          warnings.push(`[排版规范] ${scenario.id}/${step.text} 的 <summary> 含未解析 Markdown 语法，请改用 <code> / <strong>`)
+        }
+        if (/点击(?:展开|查看)解析/.test(inner)) {
+          warnings.push(`[排版规范] ${scenario.id}/${step.text} 的 <summary> 含冗余的「点击展开解析」后缀（CSS 已自带胶囊提示）`)
+        }
+        const withoutAllowedTags = inner.replace(/<\/?(?:code|strong|em)\s*>/gi, '')
+        if (/[<>]/.test(withoutAllowedTags) || /&(?!(?:lt|gt|amp|quot|#\d+|#x[0-9a-fA-F]+);)/.test(withoutAllowedTags)) {
+          warnings.push(`[排版规范] ${scenario.id}/${step.text} 的 <summary> 含未转义 HTML 特殊字符 (< / > / &)`)
+        }
+      }
+      if (content.includes('核心直觉')) stepsWithInsight++
+      totalMicroQuizzes += (content.match(/<details\s+class="micro-quiz">/g) || []).length
+      if (/[├└│┌┐─→↓▶]/.test(content)) stepsWithAsciiDiagram++
 
       const execBlocks = extractExecBlocks(content)
       totalExecBlocks += execBlocks.length
@@ -253,6 +357,7 @@ console.log(`课程分组: ${db.length}`)
 console.log(`总场景数: ${seenScenarioIds.size} (可实操 ${modeCount['hands-on']} / 部分可实操 ${modeCount.partial} / 阅读课 ${modeCount.reading})`)
 console.log(`总步骤数: ${totalSteps} (带自动校验 ${stepsWithVerify} 步)`)
 console.log(`{{exec}} 命令块: ${totalExecBlocks}`)
+console.log(`内容指标: 核心直觉 ${stepsWithInsight} 篇 | 微思考题 ${totalMicroQuizzes} 道 | ASCII 图解 ${stepsWithAsciiDiagram} 篇`)
 console.log(`错误: ${errors.length} | 警告: ${warnings.length}`)
 
 if (warnings.length > 0) {

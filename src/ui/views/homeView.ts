@@ -174,7 +174,7 @@ export class HomeView {
       const firstScenario = firstCourse.scenarios[0]
       continueBlock = `
         <button type="button" class="btn-primary" data-open-scenario="${escapeHtml(firstScenario.id)}" data-course-id="${escapeHtml(firstCourse.id)}">
-          ▶ 从第 1 关开始实战
+          ▶ 从第 1 关开启真机实战
         </button>
       `
     }
@@ -183,15 +183,15 @@ export class HomeView {
       <div class="home-container">
         <section class="hero-card">
           <div class="hero-main">
-            <div class="hero-kicker">本地纯离线 · x86 WebAssembly 真机 Linux · 0.6s 快照秒开</div>
-            <h1>Linux 命令行系统实战工作台</h1>
+            <div class="hero-kicker">纯离线运行 · 浏览器 x86 真机内核 · 0.6s 快照秒开</div>
+            <h1>Linux 命令行实战工作台</h1>
             <p class="hero-desc">
-              边看深入原理解析、边在真实 Linux 虚拟机动手演练并一键验收结果。涵盖核心基础、文本三剑客、故障排查、Git 与容器网络共 <strong>${totalCount}</strong> 个实战关卡（其中 <strong>${interactiveCount}</strong> 关支持浏览器真机实操）。
+              拒绝枯燥背参数——每一关都从真实开发与运维现场切入，在浏览器里的真实 Linux 内核中亲手验证、排错并一键验收。全站共 <strong>${totalCount}</strong> 个系统化关卡（其中 <strong>${interactiveCount}</strong> 关支持真机实操）。
             </p>
             <div class="hero-actions">
               ${continueBlock}
-              <button type="button" class="btn-secondary" data-action="open-sandbox">&gt;_ 打开自由沙盒终端</button>
-              <button type="button" class="btn-ghost" data-action="open-cheatsheet">命令速查 &amp; BusyBox 对照</button>
+              <button type="button" class="btn-secondary" data-action="open-sandbox">&gt;_ 进入自由沙盒终端</button>
+              <button type="button" class="btn-ghost" data-action="open-cheatsheet">命令速查 &amp; 兼容对照</button>
             </div>
           </div>
           <div class="hero-stats">
@@ -205,12 +205,12 @@ export class HomeView {
               </div>
             </div>
             <details class="path-accordion">
-              <summary>推荐学习路线（零基础 → 运维排障）</summary>
+              <summary>推荐通关路线（零基础 → 线上排障）</summary>
               <ol class="path-steps">
-                <li><strong>核心主线</strong>：先完成「Linux 核心基础实战」前 6 关（目录、文件、权限、find、链接、打包）</li>
-                <li><strong>文本利器</strong>：掌握 sort / uniq / wc / cut / diff，再进「文件查看与 sed/grep」和 awk 专题</li>
-                <li><strong>系统进阶</strong>：练习进程调度、环境变量、别名、xargs 与隐藏属性，再挑战故障排查模块</li>
-                <li><strong>拓展体系</strong>：Git 版本控制与 Kubernetes/网络模块以原理 + 生产命令对照为主，配合本机实践</li>
+                <li><strong>建立肌肉记忆</strong>：拿下「Linux 核心基础」前 6 关，把路径、权限、find、inode 与流式归档变成条件反射</li>
+                <li><strong>驯服文本流</strong>：打通 sort / uniq / cut / diff 与 sed / grep / awk，学会一条管道搞定日志清洗与聚合</li>
+                <li><strong>直面生产故障</strong>：练透进程信号、环境变量与作业控制，再进「故障排查」实战 CPU、磁盘、句柄与内核日志定位</li>
+                <li><strong>打通研发全链路</strong>：精读 Git 底层对象模型与 Kubernetes 网络存储专题，把单机内功延伸到团队协作与云原生</li>
               </ol>
             </details>
           </div>
@@ -249,10 +249,10 @@ export class HomeView {
 
     const modeOptions: Array<{ id: ModeFilter; label: string }> = [
       { id: 'all', label: '全部模式' },
-      { id: 'interactive', label: '可实操优先' },
-      { id: 'hands-on', label: '完全可实操' },
+      { id: 'interactive', label: '真机实操优先' },
+      { id: 'hands-on', label: '真机实操' },
       { id: 'partial', label: '适配实操' },
-      { id: 'reading', label: '深度阅读' },
+      { id: 'reading', label: '深度精读' },
     ]
     modeGroup.innerHTML = modeOptions
       .map(
@@ -292,7 +292,7 @@ export class HomeView {
       }
 
       if (hits.length === 0) {
-        dynamicEl.innerHTML = `<div class="empty-state">未找到包含「${escapeHtml(this.query)}」的关卡，可尝试清除筛选或按 <kbd>Ctrl+K</kbd> 检索命令手册。</div>`
+        dynamicEl.innerHTML = `<div class="empty-state">没有找到和「${escapeHtml(this.query)}」匹配的关卡——试试放宽筛选，或直接按 <kbd>Ctrl+K</kbd> 打开命令速查手册。</div>`
         return
       }
 

@@ -78,11 +78,37 @@ describe('VmBridge protocol & CommandInputTracker', () => {
     } as unknown as VmEngine
 
     const bridge = new VmBridge(mockVm)
-    const [r1, r2] = await Promise.all([
+    const res = await Promise.all([
       bridge.runShellCheck('true', 1000),
       bridge.runShellCheck('true', 1000),
     ])
-    expect(r1.status).toBe('pass')
-    expect(r2.status).toBe('pass')
+    expect(res[0].status).toBe('pass')
+    expect(res[1].status).toBe('pass')
+  })
+
+  it('isolates trailing # comments in verify payload and restores stty echo when runSetup times out', async () => {
+    const payload = buildVerifyPayload('test -f /root/a # trailing comment', '42')
+    expect(parseVerifyOutput(payload, '42')).toBeNull()
+    expect(payload).toContain('(\ntest -f /root/a # trailing comment\n) >/dev/null 2>&1')
+
+    const sent: string[] = []
+    let opChain: Promise<unknown> = Promise.resolve()
+    const mockVm = {
+      isReady: () => true,
+      setCaptureListener: () => {},
+      sendText: (text: string) => {
+        sent.push(text)
+      },
+      runExclusive: <T>(task: () => Promise<T>) => {
+        const run = opChain.then(task, task)
+        opChain = run.catch(() => undefined)
+        return run
+      },
+    } as unknown as VmEngine
+
+    const bridge = new VmBridge(mockVm)
+    const ok = await bridge.runSetup('echo hi', 30)
+    expect(ok).toBe(false)
+    expect(sent.some((chunk) => chunk.includes('stty echo 2>/dev/null'))).toBe(true)
   })
 })

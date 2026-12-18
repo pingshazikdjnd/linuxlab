@@ -1,0 +1,17 @@
+# 统一跨平台行尾，防止 core.autocrlf 破坏 Windows .bat 或 Linux .sh
+* text=auto eol=lf
+
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.sh text eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.wasm binary
+*.bin binary
+*.iso binary
+*.img binary
+*.zst binary

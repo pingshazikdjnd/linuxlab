@@ -58,9 +58,11 @@ export const CHEAT_SHEET_ITEMS: readonly CheatSheetItem[] = [
   {
     command: 'cat / head / tail / less',
     category: '文本处理',
-    summary: '查看全文、前后 N 行及分页浏览大文件',
-    gnuExample: 'head -n 20 app.log && tail -n 10 app.log',
-    status: 'supported',
+    summary: '查看全文、首尾抽样与分页浏览大日志',
+    gnuExample: 'cat -n app.log / head -n 20 app.log && tail -n 10 app.log',
+    busyboxExample: "grep -n '^' app.log / head -n 20 app.log",
+    status: 'adapted',
+    note: '本机 BusyBox cat 未启用 -n 行号选项，显示行号请改用 grep -n "^" 或 awk \'{print NR, $0}\'。',
   },
   {
     command: 'grep',
@@ -214,11 +216,11 @@ export const CHEAT_SHEET_ITEMS: readonly CheatSheetItem[] = [
   {
     command: 'date / cal',
     category: 'Shell 与工具',
-    summary: '格式化输出系统时间与终端日历',
-    gnuExample: 'date "+%Y-%m-%d %H:%M:%S" / cal',
-    busyboxExample: 'date "+%Y-%m-%d %H:%M:%S"',
+    summary: '格式化输出系统时间、解析日期与终端日历',
+    gnuExample: 'date "+%Y-%m-%d %H:%M:%S" / date -d "2026-10-01" +%s / cal',
+    busyboxExample: 'date "+%Y-%m-%d %H:%M:%S" / date -d "2026-10-01 00:00:00" +%s',
     status: 'adapted',
-    note: 'date 完全可用，cal 未内置。',
+    note: 'BusyBox date -d 必须携带完整时间（YYYY-MM-DD HH:MM:SS），不支持仅日期字符串；cal 未内置。',
   },
   {
     command: 'git / kubectl',

@@ -8,6 +8,26 @@ import type {
   StepCheckSpec,
 } from './types'
 
+const SAFE_SCENARIO_ID_RE = /^[a-zA-Z0-9_-]+$/
+const SAFE_RELATIVE_ASSET_RE = /^[a-zA-Z0-9_./-]+$/
+
+function assertSafeScenarioId(scenarioId: string): void {
+  if (!SAFE_SCENARIO_ID_RE.test(scenarioId)) {
+    throw new Error(`非法关卡标识：${scenarioId}`)
+  }
+}
+
+function assertSafeRelativeAssetPath(assetPath: string): void {
+  if (
+    !assetPath ||
+    assetPath.startsWith('/') ||
+    assetPath.includes('..') ||
+    !SAFE_RELATIVE_ASSET_RE.test(assetPath)
+  ) {
+    throw new Error(`非法关卡资源路径：${assetPath}`)
+  }
+}
+
 export class CourseRepository {
   private coursesPromise: Promise<CourseGroup[]> | null = null
   private coursesCache: CourseGroup[] | null = null
@@ -78,6 +98,7 @@ export class CourseRepository {
   }
 
   async getScenario(scenarioId: string): Promise<LoadedScenario> {
+    assertSafeScenarioId(scenarioId)
     const cached = this.scenarioCache.get(scenarioId)
     if (cached) return cached
 
@@ -93,6 +114,7 @@ export class CourseRepository {
     let setupScript: string | undefined = details.setup?.trim() || undefined
     const setupPath = details.setupScript || details.intro?.background
     if (!setupScript && setupPath) {
+      assertSafeRelativeAssetPath(setupPath)
       const loaded = await this.fetchTextAsset(`${base}/${setupPath}`)
       if (loaded?.trim()) setupScript = loaded.trim()
     }
@@ -145,6 +167,8 @@ export class CourseRepository {
   }
 
   async getStepMarkdown(scenarioId: string, textPath: string): Promise<string> {
+    assertSafeScenarioId(scenarioId)
+    assertSafeRelativeAssetPath(textPath)
     const key = `${scenarioId}/${textPath}`
     const cached = this.markdownCache.get(key)
     if (cached !== undefined) return cached
@@ -159,6 +183,8 @@ export class CourseRepository {
   }
 
   async getVerifyScript(scenarioId: string, scriptPath: string): Promise<string | undefined> {
+    assertSafeScenarioId(scenarioId)
+    assertSafeRelativeAssetPath(scriptPath)
     return this.fetchTextAsset(`courses/${scenarioId}/${scriptPath}`)
   }
 

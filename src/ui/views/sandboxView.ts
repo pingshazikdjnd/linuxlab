@@ -38,7 +38,7 @@ cat > /root/sandbox/app.log << 'EOF'
 2026-12-17 10:02:03 INFO  retrying db connection attempt=1
 2026-12-17 10:02:05 ERROR db connection refused port=5432
 EOF`,
-    welcomeHint: '已创建 /root/sandbox/access.log 与 app.log，可练习 grep / awk / sort / uniq',
+    welcomeHint: '已生成 /root/sandbox/access.log 与 app.log — 试着用 awk 统计高频客户端 IP，或用 grep -E 筛出 4xx/5xx 报错！',
   },
   {
     id: 'files',
@@ -59,7 +59,7 @@ beta
 gamma
 EOF
 touch /root/lab/docs/.hidden_env`,
-    welcomeHint: '已创建 /root/lab 目录树，可练习 find / chmod / ln / tar + gzip',
+    welcomeHint: '已生成 /root/lab 目录树 — 试着用 find 找出隐藏文件、给 deploy.sh 赋权，或用 tar | gzip 打包备份！',
   },
   {
     id: 'text',
@@ -86,7 +86,7 @@ workers=8
 debug=false
 timeout=30
 EOF`,
-    welcomeHint: '已创建 /root/data/scores.csv 及 v1.conf / v2.conf，可练习 cut / sort / uniq / diff / sed',
+    welcomeHint: '已生成 /root/data/scores.csv 及 v1.conf / v2.conf — 试着用 diff -u 对比配置变更，或用 sort | uniq 清洗重行！',
   },
 ]
 
@@ -138,8 +138,8 @@ export class SandboxView {
           <span id="sandbox-status-text">准备就绪</span>
         </div>
         <div class="sandbox-hint">
-          纯离线浏览器 x86 虚拟机 · 提示：忘记 BusyBox 差异写法可按 <kbd>Ctrl+K</kbd> 打开速查手册
-          <button type="button" class="link-btn" data-action="open-cheatsheet">查看手册</button>
+          随便折腾、改崩了点「↺ 重置环境」1 秒满血复活 · 忘记 BusyBox 差异写法随时按 <kbd>Ctrl+K</kbd>
+          <button type="button" class="link-btn" data-action="open-cheatsheet">查速查手册</button>
         </div>
       </div>
       <div class="vm-progress-track"><div class="vm-progress-fill" id="sandbox-progress"></div></div>
@@ -166,20 +166,25 @@ export class SandboxView {
           showToast('虚拟机正在启动，请稍候…', 'warn')
           return
         }
+        const seq = this.loadSeq
         this.isBusy = true
         try {
           showToast(`正在准备「${preset.label}」…`, 'info', 1500)
           const ok = await this.bridge.runSetup(preset.setup)
-          if (!this.mounted) return
+          if (!this.mounted || seq !== this.loadSeq) return
           if (ok) {
             this.vm.setActiveContextId('sandbox')
             this.terminal.writeln(`\r\n\x1b[32m[LinuxLab] ${preset.welcomeHint}\x1b[0m`)
-            this.vm.sendText('ls -la\n')
+            void this.vm.sendTextQueued('ls -la\n')
             this.terminal.focus()
             showToast(`已载入${preset.label}`, 'success')
           } else {
             showToast('预置环境超时，请确保终端位于命令提示符后重试', 'warn')
           }
+        } catch (err) {
+          if (!this.mounted || seq !== this.loadSeq) return
+          const msg = err instanceof Error ? err.message : String(err)
+          showToast(`载入预设失败：${msg}`, 'error', 2400)
         } finally {
           this.isBusy = false
         }
@@ -214,6 +219,11 @@ export class SandboxView {
         this.terminal.focus()
       } else if (action === 'reset-vm') {
         if (this.isBusy) return
+        const vmKind = this.vm.getStatus().kind
+        if (vmKind === 'loading' || vmKind === 'booting' || vmKind === 'resetting') {
+          showToast('虚拟机仍在启动或重置中，请稍候…', 'warn')
+          return
+        }
         const seq = this.loadSeq
         this.isBusy = true
         try {
@@ -225,12 +235,17 @@ export class SandboxView {
             const { rows, cols } = this.terminal.getDimensions()
             await this.bridge.syncTerminalSize(rows, cols)
             if (!this.mounted || seq !== this.loadSeq) return
-            this.vm.sendText('\n')
+            void this.vm.sendTextQueued('\n')
             this.terminal.focus()
             showToast('Linux 沙盒已恢复到干净初始状态', 'success')
           } else {
-            showToast('环境重置失败，请刷新页面或使用 ?fresh=1 冷启动', 'error')
+            showToast('环境重置失败，可再次重试或使用 ?fresh=1 冷启动', 'error')
           }
+        } catch (err) {
+          if (!this.mounted || seq !== this.loadSeq) return
+          const msg = err instanceof Error ? err.message : String(err)
+          this.terminal.writeln(`\r\n\x1b[31m[重置失败] ${msg}\x1b[0m`)
+          showToast('环境重置失败，可再次重试或使用 ?fresh=1 冷启动', 'error', 2800)
         } finally {
           this.isBusy = false
         }
@@ -273,18 +288,21 @@ export class SandboxView {
       if (!this.mounted || seq !== this.loadSeq) return
       this.terminal.fit()
       if (!hadEmulator || this.vm.getActiveContextId() !== 'sandbox') {
-        if (hadEmulator && this.vm.getActiveContextId() !== null) {
+        if (hadEmulator) {
           this.terminal.resetDisplay()
           const resetOk = await this.vm.reset()
           if (!this.mounted || seq !== this.loadSeq) return
-          if (!resetOk) return
+          if (!resetOk) {
+            showToast('沙盒环境重置失败，请点击右上角「↺ 重置环境」重试', 'error', 2600)
+            return
+          }
         }
         const { rows, cols } = this.terminal.getDimensions()
         await this.bridge.syncTerminalSize(rows, cols)
         if (!this.mounted || seq !== this.loadSeq) return
         this.vm.setActiveContextId('sandbox')
-        this.terminal.writeln('\x1b[32m✓ 沙盒已就绪\x1b[0m — 可直接输入 Linux 命令，或点击上方按钮一键生成练习数据。\r\n')
-        this.vm.sendText('\n')
+        this.terminal.writeln('\x1b[32m✓ 真机沙盒已就绪\x1b[0m — 随便敲命令做实验，改坏了点右上角「↺ 重置环境」1 秒还原。\r\n')
+        void this.vm.sendTextQueued('\n')
       }
       this.terminal.focus()
     } catch (err) {

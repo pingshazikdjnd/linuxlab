@@ -131,9 +131,9 @@ export class CourseDetailView {
 
     const filters: Array<{ id: DetailFilter; label: string }> = [
       { id: 'all', label: `全部 (${totalCount})` },
-      { id: 'todo', label: `待学习 (${totalCount - completedCount})` },
-      { id: 'interactive', label: '仅可实操' },
-      { id: 'reading', label: '阅读课' },
+      { id: 'todo', label: `待挑战 (${totalCount - completedCount})` },
+      { id: 'interactive', label: '仅真机实操' },
+      { id: 'reading', label: '深度精读' },
     ]
 
     this.root.innerHTML = `
@@ -162,7 +162,13 @@ export class CourseDetailView {
             ${
               nextTodo
                 ? `<button type="button" class="btn-primary full-width" data-scenario-id="${escapeHtml(nextTodo.id)}">
-                    ▶ ${completedCount > 0 && completedCount < totalCount ? '继续下一未完成关' : '开始学习'}：${escapeHtml(nextTodo.title)}
+                    ▶ ${
+                      completedCount === totalCount
+                        ? '本模块已通关 · 重新复习'
+                        : completedCount > 0
+                          ? '继续下一未完成关'
+                          : '从首关开始实战'
+                    }：${escapeHtml(nextTodo.title)}
                   </button>`
                 : ''
             }
@@ -183,7 +189,7 @@ export class CourseDetailView {
         <div class="scenario-list">
           ${
             visible.length === 0
-              ? `<div class="empty-state">当前筛选条件下没有关卡。</div>`
+              ? `<div class="empty-state">${this.filter === 'todo' ? '🎉 本模块全部关卡均已完成！切换到「全部」可随时回炉复习。' : '当前筛选条件下没有关卡，切换上方筛选试试。'}</div>`
               : visible
                   .map((scenario) => {
                     const order = course.scenarios.indexOf(scenario) + 1

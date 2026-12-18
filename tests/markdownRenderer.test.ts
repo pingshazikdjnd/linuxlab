@@ -116,4 +116,39 @@ describe('renderStepMarkdown', () => {
     expect(res.html).toContain('@@LLB_BLOCK_2@@')
     expect(res.html).toContain('echo &quot;second&quot;')
   })
+
+  it('renders insight callouts and interactive micro-quiz details blocks cleanly', () => {
+    const md = [
+      '> 🧠 **核心直觉**：目录也是文件，执行权限 `x` 决定能否进入目录。',
+      '',
+      '<details class="micro-quiz">',
+      '<summary>🤔 现场微思考：为何删文件需要父目录写权限？</summary>',
+      '',
+      '删除文件本质上是修改父目录的数据块（移除 **dentry** 条目），而非改写目标文件本身。',
+      '',
+      '</details>',
+    ].join('\n')
+
+    const res = renderStepMarkdown(md, { allowQuickSend: false })
+    expect(res.html).toContain('callout-insight')
+    expect(res.html).toContain('<details class="micro-quiz">')
+    expect(res.html).toContain('<strong>dentry</strong>')
+  })
+
+  it('preserves paired <p> tags when inline {{exec}} appears at paragraph start or end and blocks backslash protocol-relative URLs', () => {
+    const md = [
+      '`pwd`{{exec}} 用于查看当前目录。',
+      '',
+      '也可以试试 `ls -la`{{exec}}',
+      '',
+      '<a href="/\\evil.example/a">slash</a> <a href="\\\\evil.example/b">bs</a>',
+    ].join('\n')
+
+    const res = renderStepMarkdown(md, { allowQuickSend: true })
+    expect(res.html).toContain('<p><button type="button" class="exec-inline"')
+    expect(res.html).toContain('查看当前目录。</p>')
+    expect(res.html).toContain('<p>也可以试试 <button type="button" class="exec-inline"')
+    expect(res.html).toContain('</button></p>')
+    expect(res.html).not.toContain('evil.example')
+  })
 })
