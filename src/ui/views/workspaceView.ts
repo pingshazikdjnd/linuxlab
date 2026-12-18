@@ -193,6 +193,17 @@ export class WorkspaceView {
             await this.prepareTask.promise
             if (!this.mounted || seq !== this.loadSeq) return
           }
+          if (this.vm.isPaused()) {
+            try {
+              await this.vm.resume()
+            } catch (err) {
+              if (!this.mounted || seq !== this.loadSeq) return
+              const msg = err instanceof Error ? err.message : String(err)
+              showToast(`恢复虚拟机失败：${msg}`, 'error', 2400)
+              return
+            }
+            if (!this.mounted || seq !== this.loadSeq) return
+          }
           if (!this.vm.isReady()) {
             showToast('虚拟机正在启动，请稍候 1 秒后再试', 'warn')
             return
@@ -559,7 +570,7 @@ export class WorkspaceView {
 
   private async handleResetEnvironment(): Promise<void> {
     if (!this.currentScenario || this.activeResetToken !== null) return
-    if (this.prepareTask !== null || this.vm.isBusy()) {
+    if (this.prepareTask !== null || this.vm.isOperationInProgress()) {
       showToast('虚拟机仍在启动或执行任务中，请稍候…', 'warn')
       return
     }
@@ -785,7 +796,12 @@ export class WorkspaceView {
   }
 
   private async handleVerifyStep(): Promise<void> {
-    if (!this.currentScenario || this.activeVerifyToken !== null || this.isStepLoading) return
+    if (!this.currentScenario) return
+    if (this.activeVerifyToken !== null) {
+      showToast('上一步验收仍在进行中，请稍候片刻再试', 'info', 1600)
+      return
+    }
+    if (this.isStepLoading) return
     const check = this.resolveCurrentCheck()
     if (!check) return
 

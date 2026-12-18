@@ -98,6 +98,11 @@ export class CommandInputTracker {
     return this.history.some((cmd) => pattern.test(cmd))
   }
 
+  clearCurrentLine(): void {
+    this.currentLine = ''
+    this.escapeState = 'none'
+  }
+
   clear(): void {
     this.currentLine = ''
     this.history = []
@@ -209,6 +214,7 @@ export class VmBridge {
           timedOut = true
           signal.cancelled = true
           if (this.vm.isReady()) {
+            this.tracker.clearCurrentLine()
             this.vm.sendText('\x03')
             if (restoreEchoOnTimeout) {
               this.vm.sendText('\nstty echo 2>/dev/null\n')
@@ -229,6 +235,7 @@ export class VmBridge {
           }
         })
 
+        this.tracker.clearCurrentLine()
         void sendAction(signal)
       })
     })
@@ -309,6 +316,7 @@ export class VmBridge {
           timedOut = true
           signal.cancelled = true
           if (this.vm.isReady()) {
+            this.tracker.clearCurrentLine()
             this.vm.sendText('\x03')
           }
           settleTimer = window.setTimeout(
@@ -334,6 +342,7 @@ export class VmBridge {
           }
         })
 
+        this.tracker.clearCurrentLine()
         void this.sendChunked(payload, signal)
       })
     })

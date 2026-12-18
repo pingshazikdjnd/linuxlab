@@ -13,25 +13,81 @@ export interface RenderedStepContent {
 
 const EXEC_FENCE_RE = /```([a-zA-Z0-9_-]*)\r?\n((?:(?!```)[\s\S])*?)```\{\{exec\}\}/g
 const EXEC_INLINE_RE = /`([^`\r\n]+)`\{\{exec\}\}/g
-const FENCE_TOKEN_RE =
-  /(^|\n)(~~~[^\n]*\n(?:[\s\S]*?\n)?~~~[ \t]*(?=\n|$)|```[a-zA-Z0-9_-]*\n(?:(?!```)[\s\S])*?```\{\{exec\}\}|```[^\n]*\n(?:(?!```)[\s\S])*?```[ \t]*(?=\n|$))/g
 
 function maskPlainCodeFences(
   markdown: string,
   nonce: string,
 ): { masked: string; restore: (text: string) => string } {
   const rawFences = new Map<string, string>()
+  const lines = markdown.split('\n')
+  const out: string[] = []
   let seq = 0
 
-  const masked = markdown.replace(FENCE_TOKEN_RE, (full, prefix: string, block: string) => {
-    if (block.startsWith('```') && block.endsWith('{{exec}}')) {
-      return full
-    }
-    const key = `@@LLB_RAWFENCE_${nonce}_${++seq}@@`
-    rawFences.set(key, block)
-    return `${prefix}${key}`
-  })
+  let openChar: '`' | '~' | null = null
+  let openLen = 0
+  let fenceLines: string[] = []
 
+  const flushPlainFence = () => {
+    const key = `@@LLB_RAWFENCE_${nonce}_${++seq}@@`
+    rawFences.set(key, fenceLines.join('\n'))
+    out.push(key)
+    openChar = null
+    openLen = 0
+    fenceLines = []
+  }
+
+  for (const line of lines) {
+    if (openChar === null) {
+      const openMatch = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/)
+      if (openMatch) {
+        const marker = openMatch[1]
+        const info = openMatch[2]
+        const ch = marker[0] as '`' | '~'
+        // CommonMark: 反引号围栏的 info string 中不允许包含反引号
+        if (!(ch === '`' && info.includes('`'))) {
+          openChar = ch
+          openLen = marker.length
+          fenceLines = [line]
+          continue
+        }
+      }
+      out.push(line)
+      continue
+    }
+
+    fenceLines.push(line)
+    const closeRe =
+      openChar === '`'
+        ? new RegExp(`^ {0,3}(\`{${openLen},})(.*)$`)
+        : new RegExp(`^ {0,3}(~{${openLen},})(.*)$`)
+    const closeMatch = line.match(closeRe)
+    if (closeMatch) {
+      const closeMarker = closeMatch[1]
+      const tail = closeMatch[2]
+      if (/^[ \t]*$/.test(tail)) {
+        flushPlainFence()
+        continue
+      }
+      if (
+        openChar === '`' &&
+        openLen === 3 &&
+        closeMarker.length === 3 &&
+        /^\{\{exec\}\}[ \t]*$/.test(tail)
+      ) {
+        out.push(...fenceLines)
+        openChar = null
+        openLen = 0
+        fenceLines = []
+        continue
+      }
+    }
+  }
+
+  if (openChar !== null && fenceLines.length > 0) {
+    flushPlainFence()
+  }
+
+  const masked = out.join('\n')
   const restore = (text: string): string => {
     if (rawFences.size === 0) return text
     const restoreRe = new RegExp(`@@LLB_RAWFENCE_${nonce}_\\d+@@`, 'g')

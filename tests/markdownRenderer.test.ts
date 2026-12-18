@@ -179,4 +179,32 @@ describe('renderStepMarkdown', () => {
     expect(preCodes[1].textContent).toContain('`cat /etc/passwd`{{exec}}')
     expect(doc.querySelectorAll('button.exec-inline')).toHaveLength(1)
   })
+
+  it('ignores {{exec}} examples inside list-indented plain fences and 4-backtick nested fences', () => {
+    const md = [
+      '- 列表中的示例：',
+      '  ```markdown',
+      '  不要执行：`ls -la`{{exec}}',
+      '  ```',
+      '',
+      '````md',
+      '```bash',
+      'ls -la',
+      '```{{exec}}',
+      '````',
+    ].join('\n')
+
+    expect(extractExecCommands(md)).toEqual([])
+    const res = renderStepMarkdown(md, { allowQuickSend: true })
+    expect(res.execCommands).toEqual([])
+
+    const doc = new DOMParser().parseFromString(`<body>${res.html}</body>`, 'text/html')
+    const preCodes = Array.from(doc.querySelectorAll('.code-block pre code'))
+    expect(preCodes).toHaveLength(2)
+    for (const codeEl of preCodes) {
+      expect(codeEl.querySelector('button')).toBeNull()
+    }
+    expect(preCodes[0].textContent).toContain('`ls -la`{{exec}}')
+    expect(preCodes[1].textContent).toContain('```bash\nls -la\n```{{exec}}')
+  })
 })

@@ -55,14 +55,19 @@ async function downloadAtomically(url, dest) {
   let fd = null
   try {
     const res = await fetch(url, {
+      headers: { 'Accept-Encoding': 'identity' },
       signal: AbortSignal.timeout(30000),
       redirect: 'follow',
     })
     if (!res.ok) {
       throw new Error(`HTTP ${res.status} ${res.statusText}`)
     }
-    const contentLengthHeader = res.headers.get('content-length')
-    const expectedLength = contentLengthHeader !== null ? Number(contentLengthHeader) : null
+    const contentEncoding = res.headers.get('content-encoding')
+    const contentLengthHeader = !contentEncoding ? res.headers.get('content-length') : null
+    const expectedLength =
+      contentLengthHeader !== null && contentLengthHeader.trim() !== ''
+        ? Number(contentLengthHeader)
+        : null
     const buf = Buffer.from(await res.arrayBuffer())
     if (buf.length === 0) {
       throw new Error('下载结果为空文件')

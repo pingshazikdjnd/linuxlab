@@ -24,6 +24,8 @@ export class VmEngine {
   private opChain: Promise<unknown> = Promise.resolve()
   private exclusiveCount = 0
   private paused = false
+  private wantPaused = false
+  private pauseSeq = 0
   private activeContextId: string | null = null
 
   constructor(options?: VmBootOptions) {
@@ -55,11 +57,19 @@ export class VmEngine {
   }
 
   /**
+   * 当正在执行串口捕获（setup/stty/verify）或处于串行队列操作中时返回 true。
+   * 用于区分“正忙于操作”与“error / idle / paused 非就绪态”。
+   */
+  isOperationInProgress(): boolean {
+    return this.captureListener !== null || this.exclusiveCount > 0
+  }
+
+  /**
    * 当 VM 尚未就绪或正处于静默串口探针（setup/stty/verify）占用期时返回 true，
    * 用于屏蔽交互键盘输入，避免撕裂分片串口脚本或残留 stty -echo。
    */
   isBusy(): boolean {
-    return !this.isReady() || this.captureListener !== null || this.exclusiveCount > 0
+    return !this.isReady() || this.isOperationInProgress()
   }
 
   hasEmulator(): boolean {
@@ -196,59 +206,71 @@ export class VmEngine {
     }
   }
 
-  async ensureBooted(): Promise<void> {
+  private async bootInternal(): Promise<void> {
     if (this.isReady()) return
     if (this.paused && this.emulator) {
-      return this.resume()
+      await this.resumeInternal()
+      return
     }
+    const { profile, useSnapshot } = this.bootOptions
+    try {
+      this.emitStatus({ kind: 'loading', message: '正在初始化虚拟化引擎…', progress: 5 })
+      await this.ensureV86Script()
+
+      let snapshotReady = false
+      if (useSnapshot) {
+        const snapshotUrl = resolveAssetUrl(profile.snapshotPath)
+        try {
+          if (!this.cleanStateBuffer) {
+            this.cleanStateBuffer = await this.fetchAndDecodeSnapshot(snapshotUrl)
+          }
+          snapshotReady = true
+        } catch (snapshotErr) {
+          console.warn('[VmEngine] 快照加载失败，自动降级为 ISO 冷启动:', snapshotErr)
+          this.cleanStateBuffer = null
+          snapshotReady = false
+        }
+      }
+
+      if (snapshotReady) {
+        try {
+          await this.bootEmulator(true)
+        } catch (restoreErr) {
+          console.warn('[VmEngine] 快照恢复失败，自动降级为 ISO 冷启动:', restoreErr)
+          this.cleanStateBuffer = null
+          await this.bootEmulator(false)
+        }
+      } else {
+        await this.bootEmulator(false)
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      this.emitStatus({ kind: 'error', message: `虚拟机启动失败：${msg}` })
+      throw err
+    }
+  }
+
+  async ensureBooted(): Promise<void> {
+    this.wantPaused = false
+    this.pauseSeq++
+    if (this.isReady() && !this.isOperationInProgress()) return
     if (this.bootPromise) return this.bootPromise
 
-    this.bootPromise = this.enqueue(async () => {
+    const run = this.enqueue(async () => {
       if (this.isReady()) return
       if (this.paused && this.emulator) {
         await this.resumeInternal()
         return
       }
-      const { profile, useSnapshot } = this.bootOptions
-      try {
-        this.emitStatus({ kind: 'loading', message: '正在初始化虚拟化引擎…', progress: 5 })
-        await this.ensureV86Script()
-
-        let snapshotReady = false
-        if (useSnapshot) {
-          const snapshotUrl = resolveAssetUrl(profile.snapshotPath)
-          try {
-            if (!this.cleanStateBuffer) {
-              this.cleanStateBuffer = await this.fetchAndDecodeSnapshot(snapshotUrl)
-            }
-            snapshotReady = true
-          } catch (snapshotErr) {
-            console.warn('[VmEngine] 快照加载失败，自动降级为 ISO 冷启动:', snapshotErr)
-            this.cleanStateBuffer = null
-            snapshotReady = false
-          }
-        }
-
-        if (snapshotReady) {
-          try {
-            await this.bootEmulator(true)
-          } catch (restoreErr) {
-            console.warn('[VmEngine] 快照恢复失败，自动降级为 ISO 冷启动:', restoreErr)
-            this.cleanStateBuffer = null
-            await this.bootEmulator(false)
-          }
-        } else {
-          await this.bootEmulator(false)
-        }
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err)
-        this.emitStatus({ kind: 'error', message: `虚拟机启动失败：${msg}` })
+      await this.bootInternal()
+    }).finally(() => {
+      if (this.bootPromise === run) {
         this.bootPromise = null
-        throw err
       }
     })
 
-    return this.bootPromise
+    this.bootPromise = run
+    return run
   }
 
   private async bootEmulator(useSnapshotBuffer: boolean): Promise<void> {
@@ -428,15 +450,21 @@ export class VmEngine {
   }
 
   async reset(): Promise<boolean> {
-    const hadEmulator = this.emulator !== null
-    this.activeContextId = null
-    await this.ensureBooted()
-    if (!hadEmulator) {
-      return this.isReady()
-    }
+    this.wantPaused = false
+    this.pauseSeq++
     return this.enqueue(async () => {
       this.activeContextId = null
-      if (!this.emulator) return false
+      this.wantPaused = false
+      this.pauseSeq++
+      if (!this.emulator) {
+        this.paused = false
+        try {
+          await this.bootInternal()
+          return this.isReady()
+        } catch {
+          return false
+        }
+      }
       this.emitStatus({ kind: 'resetting', message: '正在重置 Linux 环境…' })
       try {
         if (!this.cleanStateBuffer) {
@@ -511,6 +539,18 @@ export class VmEngine {
       this.emitStatus({ kind: 'ready', message: 'Linux 终端已就绪', progress: 100 })
     } catch (err) {
       this.paused = false
+      const broken = this.emulator
+      this.emulator = null
+      this.bootPromise = null
+      this.activeContextId = null
+      if (broken) {
+        try {
+          if (typeof broken.destroy === 'function') void broken.destroy()
+          else void broken.stop()
+        } catch {
+          // ignore cleanup errors
+        }
+      }
       const msg = err instanceof Error ? err.message : String(err)
       this.emitStatus({ kind: 'error', message: `虚拟机恢复失败：${msg}` })
       throw err
@@ -518,7 +558,10 @@ export class VmEngine {
   }
 
   async pause(): Promise<void> {
+    this.wantPaused = true
+    const seq = ++this.pauseSeq
     return this.enqueue(async () => {
+      if (!this.wantPaused || seq !== this.pauseSeq) return
       if (!this.emulator || this.paused || this.status.kind !== 'ready') return
       try {
         await this.emulator.stop()
@@ -531,10 +574,14 @@ export class VmEngine {
   }
 
   async resume(): Promise<void> {
+    this.wantPaused = false
+    this.pauseSeq++
     return this.enqueue(() => this.resumeInternal())
   }
 
   sendTextQueued(text: string): Promise<void> {
+    this.wantPaused = false
+    this.pauseSeq++
     return this.enqueue(async () => {
       if (this.paused && this.emulator) {
         await this.resumeInternal()
@@ -545,6 +592,8 @@ export class VmEngine {
   }
 
   runExclusive<T>(task: () => Promise<T>): Promise<T> {
+    this.wantPaused = false
+    this.pauseSeq++
     return this.enqueue(async () => {
       if (this.paused && this.emulator) {
         await this.resumeInternal()

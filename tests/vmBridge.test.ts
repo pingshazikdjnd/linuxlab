@@ -162,4 +162,44 @@ describe('VmBridge protocol & CommandInputTracker', () => {
     expect(decoded).toBe(text)
     expect(decoded.includes('\uFFFD')).toBe(false)
   })
+
+  it('clears buffered incomplete input in CommandInputTracker when probes send Ctrl+U', async () => {
+    let listener: ((byte: number) => void) | null = null
+    let opChain: Promise<unknown> = Promise.resolve()
+    const encoder = new TextEncoder()
+    const decoder = new TextDecoder()
+
+    const handleSent = (text: string) => {
+      const m = text.match(/'(\d+)'/)
+      const token = m ? m[1] : '1'
+      setTimeout(() => {
+        const out = encoder.encode(`\r\n__LLB_STTY_${token}__\r\n/root # `)
+        for (const b of out) listener?.(b)
+      }, 5)
+    }
+
+    const mockVm = {
+      isReady: () => true,
+      setCaptureListener: (fn: ((byte: number) => void) | null) => {
+        listener = fn
+      },
+      sendText: handleSent,
+      sendBytes: (bytes: Uint8Array) => {
+        handleSent(decoder.decode(bytes))
+      },
+      runExclusive: <T>(task: () => Promise<T>) => {
+        const run = opChain.then(task, task)
+        opChain = run.catch(() => undefined)
+        return run
+      },
+    } as unknown as VmEngine
+
+    const bridge = new VmBridge(mockVm)
+    bridge.tracker.feed('ls -l')
+    const ok = await bridge.syncTerminalSize(24, 80, 500)
+    expect(ok).toBe(true)
+
+    bridge.tracker.feed('pwd\r')
+    expect(bridge.tracker.getHistory()).toEqual(['pwd'])
+  })
 })

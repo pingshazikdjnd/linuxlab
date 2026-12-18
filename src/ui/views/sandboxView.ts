@@ -227,7 +227,7 @@ export class SandboxView {
         this.terminal.focus()
       } else if (action === 'reset-vm') {
         if (this.activeActionToken !== null) return
-        if (this.vm.isBusy() && this.vm.isReady()) {
+        if (this.vm.isOperationInProgress()) {
           showToast('虚拟机仍在执行任务中，请稍候…', 'warn')
           return
         }

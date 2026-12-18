@@ -87,7 +87,9 @@ describe('WorkspaceView concurrency & step switching', () => {
       setActiveContextId: vi.fn(),
       hasEmulator: () => true,
       isReady: () => true,
+      isPaused: () => false,
       isBusy: () => false,
+      isOperationInProgress: () => false,
       ensureBooted: vi.fn().mockResolvedValue(undefined),
       getStatus: () => ({ kind: 'ready' as const, message: 'Linux 终端已就绪', progress: 100 }),
       sendTextQueued: vi.fn().mockResolvedValue(undefined),
@@ -154,5 +156,156 @@ describe('WorkspaceView concurrency & step switching', () => {
     const verifyBtn1After = container.querySelector<HTMLButtonElement>('[data-action="verify-step"]')!
     expect(verifyBtn1After.disabled).toBe(false)
     expect(storage.isStepCompleted('demo-1', 0)).toBe(true)
+  })
+
+  it('allows clicking reset when VM is in error state and shows feedback if verify is clicked while prior verify is active', async () => {
+    vi.spyOn(courseRepository, 'findScenarioMeta').mockResolvedValue({
+      course: {
+        id: 'linux-fundamentals',
+        title: 'Linux 基础',
+        description: '基础课程',
+        difficulty: 'Beginner',
+        scenarios: [
+          {
+            id: 'demo-2',
+            title: 'Demo 2',
+            description: 'Demo',
+            mode: 'hands-on',
+            estimatedMinutes: 5,
+            tags: ['ls'],
+          },
+        ],
+      },
+      scenario: {
+        id: 'demo-2',
+        title: 'Demo 2',
+        description: 'Demo',
+        mode: 'hands-on',
+        estimatedMinutes: 5,
+        tags: ['ls'],
+      },
+      orderIndex: 0,
+    })
+
+    vi.spyOn(courseRepository, 'getScenario').mockResolvedValue({
+      id: 'demo-2',
+      title: 'Demo 2',
+      description: 'Demo',
+      steps: [
+        {
+          index: 0,
+          title: 'Step 0',
+          textPath: 'step0.md',
+          check: { description: 'check 0', shell: 'test -f /tmp/0' },
+        },
+        {
+          index: 1,
+          title: 'Step 1',
+          textPath: 'step1.md',
+          check: { description: 'check 1', shell: 'test -f /tmp/1' },
+        },
+      ],
+    })
+
+    vi.spyOn(courseRepository, 'getStepMarkdown').mockImplementation(async (_id, textPath) => {
+      return `## ${textPath}\n\n练习内容\n`
+    })
+
+    let resolveCheck!: (val: ShellProbeResult) => void
+    const pendingCheck = new Promise<ShellProbeResult>((resolve) => {
+      resolveCheck = resolve
+    })
+
+    let vmStatus: { kind: 'ready' | 'error'; message: string; progress?: number } = {
+      kind: 'ready',
+      message: 'Linux 终端已就绪',
+      progress: 100,
+    }
+    const statusSubs = new Set<(ev: { kind: 'ready' | 'error'; message: string; progress?: number }) => void>()
+    const resetMock = vi.fn().mockImplementation(async () => {
+      vmStatus = { kind: 'ready', message: 'Linux 终端已就绪', progress: 100 }
+      for (const cb of statusSubs) cb(vmStatus)
+      return true
+    })
+
+    const mockRouter = { navigate: vi.fn() } as unknown as HashRouter
+    const mockVm = {
+      subscribeStatus: vi.fn((cb: (ev: typeof vmStatus) => void) => {
+        statusSubs.add(cb)
+        cb(vmStatus)
+        return () => statusSubs.delete(cb)
+      }),
+      getActiveContextId: () => 'scenario:demo-2',
+      setActiveContextId: vi.fn(),
+      hasEmulator: () => vmStatus.kind === 'ready',
+      isReady: () => vmStatus.kind === 'ready',
+      isPaused: () => false,
+      isBusy: () => vmStatus.kind !== 'ready',
+      isOperationInProgress: () => false,
+      ensureBooted: vi.fn().mockResolvedValue(undefined),
+      reset: resetMock,
+      getStatus: () => vmStatus,
+      sendTextQueued: vi.fn().mockResolvedValue(undefined),
+    } as unknown as VmEngine
+
+    const runShellCheckMock = vi.fn().mockReturnValueOnce(pendingCheck)
+    const mockBridge = {
+      tracker: new CommandInputTracker(),
+      runSetup: vi.fn().mockResolvedValue(true),
+      runShellCheck: runShellCheckMock,
+      syncTerminalSize: vi.fn().mockResolvedValue(true),
+    } as unknown as VmBridge
+
+    const mockTerminal = {
+      mount: vi.fn(),
+      unmount: vi.fn(),
+      fit: vi.fn(),
+      getDimensions: () => ({ rows: 24, cols: 80 }),
+      getFontSize: () => 14,
+      setFontSize: vi.fn(),
+      resetDisplay: vi.fn(),
+      writeln: vi.fn(),
+      focus: vi.fn(),
+      clearScreen: vi.fn(),
+      sendCommand: vi.fn(),
+    } as unknown as TerminalController
+
+    const view = new WorkspaceView(
+      mockRouter,
+      mockVm,
+      mockBridge,
+      mockTerminal,
+      new AppStorage(),
+      { open: vi.fn() } as unknown as CheatSheetDrawer,
+    )
+
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    await view.mount(container, 'linux-fundamentals', 'demo-2', 0)
+
+    // 1. Step 0 verify in-flight -> switch to Step 1 -> click verify gives feedback and does not re-enter
+    container.querySelector<HTMLButtonElement>('[data-action="verify-step"]')!.click()
+    await Promise.resolve()
+
+    container.querySelector<HTMLButtonElement>('[data-step-tab="1"]')!.click()
+    await new Promise((r) => setTimeout(r, 10))
+
+    container.querySelector<HTMLButtonElement>('[data-action="verify-step"]')!.click()
+    await Promise.resolve()
+
+    expect(runShellCheckMock).toHaveBeenCalledTimes(1)
+    expect(document.body.textContent).toContain('上一步验收仍在进行中，请稍候片刻再试')
+
+    resolveCheck({ status: 'fail' })
+    await new Promise((r) => setTimeout(r, 10))
+
+    // 2. VM enters error state (isBusy()===true, isOperationInProgress()===false) -> reset still works
+    vmStatus = { kind: 'error', message: '虚拟机异常' }
+    for (const cb of statusSubs) cb(vmStatus)
+
+    container.querySelector<HTMLButtonElement>('[data-action="reset-env"]')!.click()
+    await new Promise((r) => setTimeout(r, 10))
+
+    expect(resetMock).toHaveBeenCalledTimes(1)
   })
 })
